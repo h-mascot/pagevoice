@@ -16,7 +16,7 @@ Chrome extension (Manifest V3) that reads web articles aloud using multiple TTS 
 ## Architecture
 | File | Role |
 |------|------|
-| `manifest.json` | Extension manifest (v2.0.0, MV3) |
+| `manifest.json` | Extension manifest (MV3) |
 | `popup.html/js/css` | UI — player controls + settings view |
 | `background.js` | Service worker — message routing, offscreen lifecycle |
 | `offscreen.html/js` | Persistent audio playback (survives popup close) |
@@ -31,7 +31,10 @@ Chrome extension (Manifest V3) that reads web articles aloud using multiple TTS 
 
 ## Key Issues
 - Edge TTS WebSocket failed with "Edge TTS WebSocket error" — fixed in v2.2.4 (see CHANGELOG)
+- Chrome closes the offscreen document 30 s after it goes inaudible, and a silent audio stream
+  does not count. The keep-alive switches to a quiet 30 Hz tone after 20 s of silence and
+  resume restarts the chunk that was playing — fixed in v2.2.5
 - Extension source: `/tmp/pagevoice/` → copied to `~/Extensions/pagevoice/`
 
 ## Last Updated
-2026-03-09
+2026-11-29

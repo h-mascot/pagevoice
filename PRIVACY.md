@@ -24,6 +24,9 @@ explains what happens to your data when you use it.
   machine.
 - **Settings and playback state** (engine, voice, speed) are stored in
   `chrome.storage` in your browser.
+- **The text being read** is held in session storage (memory only, cleared
+  when the browser closes) while it is playing or paused, so that pressing
+  play after a long pause resumes where you were.
 
 ## What can leave your device, and only when you choose it
 
@@ -72,6 +75,8 @@ sent to us or to any party other than the provider the key belongs to.
 Material changes to this policy will update the date above and ship with a
 new extension release. 2026-11-29 (v2.2.4): added the
 `declarativeNetRequestWithHostAccess` permission line above.
+2026-11-29 (v2.2.5): noted that the text being read is held in session
+storage while playback is active or paused.
 
 ## Contact
 

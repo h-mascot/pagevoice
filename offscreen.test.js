@@ -163,11 +163,14 @@ test("Edge TTS Google fallback says so in the status (backup voice)", async () =
     "a 403 before any audio is not a mid-stream loss");
 });
 
-test("Cloud fetch holds the offscreen document open with a looping silent audio until the real audio plays", async () => {
+test("Cloud fetch holds the offscreen document open: a silent loop that only turns audible after 20 s, released when the real audio plays", async () => {
   // Chrome closes an AUDIO_PLAYBACK offscreen document 30 s after its last
-  // audio; a whole-chunk fetch can outlive that on a slow network. Driven
-  // through the REAL message router, player and state reporter — only the
-  // network fetch, the Audio elements and the timers are fake.
+  // AUDIBLE audio, and a silent stream is not audible (measured 2026-11-29:
+  // the document was torn down anyway). So a fetch gap starts silent —
+  // normal 1–2 s fetches never make a sound — and only a gap that already
+  // threatens the document switches to the tone. Driven through the REAL
+  // message router, player and state reporter; only the network fetch, the
+  // Audio elements and the timers are fake.
   const hostSetTimeout = setTimeout;
   const audios = [];
   const seen = {};
@@ -221,9 +224,10 @@ test("Cloud fetch holds the offscreen document open with a looping silent audio 
     return value && typeof value === "object" ? JSON.parse(JSON.stringify(value)) : value;
   };
 
+  const clip = () => ({ blob: new Blob([new Uint8Array([1, 2, 3])], { type: "audio/mpeg" }), wordEvents: [] });
   context.edgeTTSChunkViaBing = async () => {
     seen.duringFetch = read("({ loop: keepAliveAudio.loop, paused: keepAliveAudio.paused, src: String(keepAliveAudio.src).slice(0, 5) })");
-    return { blob: new Blob([new Uint8Array([1, 2, 3])], { type: "audio/mpeg" }), wordEvents: [] };
+    return clip();
   };
 
   const waitFor = async (predicate) => {
@@ -236,10 +240,19 @@ test("Cloud fetch holds the offscreen document open with a looping silent audio 
 
   const send = (message) => onMessage({ target: "offscreen", ...message }, {}, () => {});
   const kaPlaying = () => read("!!(keepAliveAudio && !keepAliveAudio.paused)");
+  const finished = () => /^Finished/.test(states.at(-1)?.statusText || "");
+  const pendingFetch = (held) => { context.edgeTTSChunkViaBing = held; };
+  const fire = (ms) => {
+    // A real fired timeout is gone from the queue; do the same in the fake.
+    const entry = [...timers.entries()].find(([, timer]) => timer.ms === ms);
+    assert.ok(entry, `a ${ms} ms timer is armed`);
+    timers.delete(entry[0]);
+    entry[1].fn();
+  };
 
+  // ── a normal fetch: silent loop, never a tone ─────────────────────────────
   send({ type: "play", payload: { text: "First.", engine: "edge", voice: "voice", speed: 1 } });
-  assert.ok(await waitFor(() => /^Finished/.test(states.at(-1)?.statusText || "")),
-    "playback finishes: " + JSON.stringify(states.map((s) => s.statusText)));
+  assert.ok(await waitFor(finished), "playback finishes: " + JSON.stringify(states.map((s) => s.statusText)));
   assert.deepEqual(seen.duringFetch, { loop: true, paused: false, src: "blob:" });
   assert.deepEqual(seen.realPlay, { paused: true }, "real audio owns the document");
   assert.equal(kaPlaying(), false, "Finished ✓ lets Chrome close the document");
@@ -247,25 +260,62 @@ test("Cloud fetch holds the offscreen document open with a looping silent audio 
   assert.equal(audios.length, 2, "the keep-alive plus the one real clip");
   assert.ok(states.some((s) => /^Playing/.test(s.statusText) && s.provider === "bing"),
     "the chunk played on the Bing path");
-  assert.equal(timers.size, 0, "the keep-alive bound is cleared once the real audio took over");
+  assert.equal(timers.size, 0, "the keep-alive bounds are cleared once the real audio took over");
+  assert.equal(read("keepAliveToneUrl"), null, "a normal fetch never escalates: no tone source is ever created");
 
-  // stop mid-fetch releases the document too
-  read("startKeepAlive()");
-  assert.equal(kaPlaying(), true);
-  assert.deepEqual([...timers.values()].map((t) => t.ms), [120000],
-    "the keep-alive is bounded at 2× the longest engine request cap");
+  // ── a long gap: silent first, the tone after 20 s, once ───────────────────
+  let releaseFetch = null;
+  pendingFetch(() => new Promise((resolve) => { releaseFetch = resolve; }));
+  send({ type: "play", payload: { text: "Second.", engine: "edge", voice: "voice", speed: 1 } });
+  assert.ok(await waitFor(() => kaPlaying()), "keep-alive starts while the fetch is pending");
+  assert.equal(read("keepAliveAudio.src === keepAliveSilentUrl"), true, "the gap starts silent");
+  assert.equal(read("keepAliveToneUrl"), null, "nothing to hear after a moment of silence");
+  assert.deepEqual([...timers.values()].map((t) => t.ms), [120000, 20000],
+    "bounded at 2× the longest engine request cap, with one escalation armed");
+  fire(20000); // 20 s into the same gap
+  assert.equal(read("keepAliveAudio.src === keepAliveToneUrl"), true, "the loop switched to the tone Chrome can hear");
+  assert.equal(kaPlaying(), true, "and keeps playing");
+  assert.ok(/^blob:/.test(read("String(keepAliveToneUrl)")), "the tone is a real audio source");
+  assert.equal(read("keepAliveEscalateTimer"), null);
+  read("startKeepAlive()"); // the next chunk fetched inside the same gap
+  assert.equal(read("keepAliveAudio.src === keepAliveToneUrl"), true, "stays on the tone");
+  assert.equal(timers.size, 1, "no second escalation for the same gap; only the hard cap is re-armed");
+
+  // ── real audio takes over: released, and the next gap starts silent ──────
+  releaseFetch(clip());
+  assert.ok(await waitFor(finished), "plays after the slow fetch");
+  assert.equal(kaPlaying(), false, "real audio owns the document again");
+  assert.equal(read("keepAliveAudio.src === keepAliveSilentUrl"), true, "the next gap starts silent again");
+  assert.equal(read("keepAliveEscalateTimer"), null);
+  assert.equal(timers.size, 0);
+
+  // ── stop mid-fetch releases the document too ──────────────────────────────
+  pendingFetch(() => new Promise(() => {}));
+  send({ type: "play", payload: { text: "Third.", engine: "edge", voice: "voice", speed: 1 } });
+  assert.ok(await waitFor(() => kaPlaying()), "keep-alive starts while the fetch is pending");
   send({ type: "stop", payload: {} });
   assert.equal(kaPlaying(), false);
   assert.equal(timers.size, 0);
   read("startKeepAlive()");
   assert.equal(kaPlaying(), false, "no keep-alive once stopped");
 
-  // Fail-safe: a fetch that never answers cannot hold the document forever.
-  context.edgeTTSChunkViaBing = () => new Promise(() => {});
-  send({ type: "play", payload: { text: "Second.", engine: "edge", voice: "voice", speed: 1 } });
+  // ── a paused player must let Chrome close the document (resume restarts it) ──
+  send({ type: "play", payload: { text: "Fourth.", engine: "edge", voice: "voice", speed: 1 } });
   assert.ok(await waitFor(() => kaPlaying()), "keep-alive starts while the fetch is pending");
-  for (const timer of [...timers.values()]) timer.fn(); // the bound fires
-  assert.equal(kaPlaying(), false, "the silent loop stops by itself at the bound");
+  fire(20000);
+  assert.equal(read("keepAliveAudio.src === keepAliveToneUrl"), true);
+  send({ type: "pause", payload: {} });
+  assert.equal(kaPlaying(), false, "pause releases the keep-alive");
+  assert.equal(read("keepAliveAudio.src === keepAliveSilentUrl"), true, "and resets it to silent");
+  assert.equal(timers.size, 0, "including the escalation: nothing audible while paused");
+
+  // ── fail-safe: a fetch that never answers cannot hold the document forever ──
+  send({ type: "play", payload: { text: "Fifth.", engine: "edge", voice: "voice", speed: 1 } });
+  assert.ok(await waitFor(() => kaPlaying()), "keep-alive starts while the fetch is pending");
+  fire(120000); // the cap fires
+  assert.equal(kaPlaying(), false, "the loop stops by itself at the cap");
+  assert.equal(read("keepAliveAudio.src === keepAliveSilentUrl"), true, "and resets to silent");
+  assert.equal(timers.size, 0);
   send({ type: "stop", payload: {} });
 });
 

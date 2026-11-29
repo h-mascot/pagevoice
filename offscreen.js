@@ -140,6 +140,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       case "pause": {
         isPaused = true;
+        // A paused player must let Chrome close the document again (resume
+        // knows how to restart it); a loop left running would escalate to the tone.
+        stopKeepAlive();
         if (currentAudio) { currentAudio.pause(); }
         else if (typeof speechSynthesis !== "undefined") { speechSynthesis.pause(); }
         reportState("paused", "Paused");
@@ -262,22 +265,34 @@ function reportState(state, statusText, extra = {}) {
 
 // ─── Offscreen keep-alive ─────────────────────────────────────────────────────
 //
-// Chrome closes an AUDIO_PLAYBACK offscreen document 30 s after its last audio.
-// Cloud engines fetch a WHOLE chunk before the first sample, and on a slow
-// network that fetch can outlive the window — the document (and the playback)
-// then dies mid-fetch with an empty status. A looping silent WAV
-// (lib/pv-utils.js silentWavBytes: DC silence, nothing audible) holds the
-// document open from the first fetch until the real audio takes over.
-// Best-effort: nothing here may break playback if Audio is unavailable, and
+// Chrome closes an AUDIO_PLAYBACK offscreen document 30 s after its last
+// AUDIBLE audio (see lib/pv-utils.js: a silent stream does not count — it was
+// measured, the document was torn down anyway). Cloud engines fetch a WHOLE
+// chunk before the first sample, and on a slow network that fetch can outlive
+// the window; the document and the playback then die mid-fetch behind a dead
+// status.
+//
+// The loop therefore starts silent — normal 1–2 s fetch gaps have nothing to
+// hear — and switches to a 30 Hz tone (below the threshold of hearing for
+// most people and under the range of most speakers, but counted by Chrome)
+// only after KEEP_ALIVE_ESCALATE_MS of silence in the same gap. Best-effort
+// throughout: nothing here may break playback if Audio is unavailable, and
 // the loop is time-bounded so it can never outlive the fetch it protects.
 
-let keepAliveAudio = null;
-let keepAliveTimer = null;
+let keepAliveAudio         = null;
+let keepAliveSilentUrl     = null;
+let keepAliveToneUrl       = null;
+let keepAliveTimer         = null; // hard cap for one silent period
+let keepAliveEscalateTimer = null; // silent → tone, once per silent period
 
 // Longest engine request cap is 60 s (Kokoro). If an engine loop ever dies
-// between starting a fetch and playing or reporting a stop, the silent loop
-// stops by itself here and Chrome can close the document again.
+// between starting a fetch and playing or reporting a stop, the loop stops by
+// itself here and Chrome can close the document again.
 const KEEP_ALIVE_MAX_MS = 120000;
+
+// Chrome's teardown fires 30 s after the document goes inaudible. Escalating
+// at 20 s leaves Chrome's audibility detection a comfortable margin.
+const KEEP_ALIVE_ESCALATE_MS = 20000;
 
 function startKeepAlive() {
   if (isStopped) return;
@@ -286,18 +301,43 @@ function startKeepAlive() {
     if (!keepAliveAudio) {
       keepAliveAudio      = new Audio(URL.createObjectURL(new Blob([silentWavBytes(2)], { type: "audio/wav" })));
       keepAliveAudio.loop = true;
+      keepAliveSilentUrl  = keepAliveAudio.src;
     }
     if (keepAliveTimer) clearTimeout(keepAliveTimer);
     keepAliveTimer = setTimeout(stopKeepAlive, KEEP_ALIVE_MAX_MS);
+    // One escalation per silent period: a second chunk fetched inside the
+    // same gap must not restart the countdown.
+    if (keepAliveEscalateTimer === null && keepAliveAudio.src === keepAliveSilentUrl) {
+      keepAliveEscalateTimer = setTimeout(escalateKeepAlive, KEEP_ALIVE_ESCALATE_MS);
+    }
     const playing = keepAliveAudio.play();
     if (playing && typeof playing.catch === "function") playing.catch(() => {});
   } catch (_) { stopKeepAlive(); }
 }
 
+function escalateKeepAlive() {
+  keepAliveEscalateTimer = null;
+  if (!keepAliveAudio || keepAliveAudio.src !== keepAliveSilentUrl) return;
+  if (isStopped || (currentAudio && !currentAudio.paused)) return;
+  try {
+    if (!keepAliveToneUrl) {
+      keepAliveToneUrl = URL.createObjectURL(new Blob([keepAliveToneWavBytes(2)], { type: "audio/wav" }));
+    }
+    keepAliveAudio.src = keepAliveToneUrl;
+    const playing = keepAliveAudio.play();
+    if (playing && typeof playing.catch === "function") playing.catch(() => {});
+  } catch (_) { /* best effort: playback must not depend on this */ }
+}
+
 function stopKeepAlive() {
   if (keepAliveTimer) { clearTimeout(keepAliveTimer); keepAliveTimer = null; }
+  if (keepAliveEscalateTimer !== null) { clearTimeout(keepAliveEscalateTimer); keepAliveEscalateTimer = null; }
   if (!keepAliveAudio) return;
-  try { keepAliveAudio.pause(); } catch (_) {}
+  try {
+    keepAliveAudio.pause();
+    // The next silent period starts silent again.
+    if (keepAliveSilentUrl && keepAliveAudio.src !== keepAliveSilentUrl) keepAliveAudio.src = keepAliveSilentUrl;
+  } catch (_) {}
 }
 
 // ─── Highlight reporting (issue #4) ──────────────────────────────────────────

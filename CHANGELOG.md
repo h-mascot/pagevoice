@@ -1,5 +1,35 @@
 # Changelog
 
+## v2.2.5 — 2026-11-29
+
+Two defects with one cause: Chrome closes an offscreen document 30 seconds
+after it stops being *audible*, and PageVoice assumed its audio document
+would stay open. Both were reproduced in real Chromium 151 from the packaged
+zip; the new tests fail on the v2.2.4 sources. 275 tests, all green at
+baseline speed.
+
+### Fixed
+
+- **Playback could die during a slow fetch, stuck on "Fetching audio…"** —
+  Chrome ignores digitally silent audio when deciding whether an offscreen
+  document is still in use (measured: a document playing only the silent
+  loop was torn down 30.4 s after its last real audio). v2.2.4 said a silent
+  loop held the document open; it never did. The loop now stays silent for
+  normal 1–2 s fetches and, only once a fetch has already taken 20 s, switches
+  to a very quiet 30 Hz tone that Chrome does count — around the threshold of
+  hearing for most adults and under the range of laptop speakers and most
+  earbuds. It stops the moment real audio plays, on stop, on pause, or by
+  itself after two minutes.
+- **Resume did nothing after a pause longer than 30 seconds** — Chrome had
+  already closed the audio document, so "resume" had no receiver: the popup
+  sat on "Paused" with the controls claiming playback, and reopening it reset
+  the player to "stopped". Resume now restarts the chunk that was playing in
+  a fresh document (pages and queue items alike, keeping the queue cursor),
+  and reopening the popup keeps a paused player paused.
+- **New in-repo coverage for `background.js`** — `background.test.js` drives
+  the real message router: resume across the document's lifetime, the queue
+  path, the hotkey toggle, and the popup's state read.
+
 ## v2.2.4 — 2026-11-29
 
 Edge TTS (the default engine) had been silently falling back to the Google
