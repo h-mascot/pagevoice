@@ -24,13 +24,13 @@ Chrome extension (Manifest V3) that reads web articles aloud using multiple TTS 
 | `content-player.css` | Styles for floating mini-player |
 
 ## TTS Engines
-1. **Edge TTS** (default) — Free, WebSocket to `speech.platform.bing.com` — CURRENTLY BROKEN (WebSocket error)
+1. **Edge TTS** (default) — Free, WebSocket to `speech.platform.bing.com`; the handshake needs a v2 `Sec-MS-GEC` token and an Edge `User-Agent` (set by one static DNR rule). Falls back to Google Translate TTS when it fails.
 2. **OpenAI TTS** — `tts-1` model, requires API key
 3. **ElevenLabs** — requires API key (default key embedded as fallback)
 4. **Browser Local** — `speechSynthesis` API, free, works offline
 
 ## Key Issues
-- Edge TTS WebSocket fails with "Edge TTS WebSocket error" — needs fix
+- Edge TTS WebSocket failed with "Edge TTS WebSocket error" — fixed in v2.2.4 (see CHANGELOG)
 - Extension source: `/tmp/pagevoice/` → copied to `~/Extensions/pagevoice/`
 
 ## Last Updated
