@@ -1,7 +1,7 @@
 # Chrome Web Store Listing — Draft
 
 Everything needed for the first submission. Owner account actions marked
-**[human]**. Target version: **v2.2.5** (the newest entry in CHANGELOG.md).
+**[human]**. Target version: **v2.2.6** (the newest entry in CHANGELOG.md).
 Every version named in this draft — this line, the zip name, the release tag —
 has to match `manifest.json`: `scripts/package-zip.sh` refuses to build the
 upload zip while it does not.
@@ -79,15 +79,83 @@ See PRIVACY.md in the repository. No data collection, no tracking.
 
 ## Privacy tab answers (developer dashboard)
 
+The dashboard makes the account holder certify these; they are drafted here
+to match `PRIVACY.md` exactly. Re-check every line if the manifest changes.
+
 - **Single purpose:** Read web article text aloud using the text-to-speech
   engine the user selects.
 - **Website content:** Yes — the extension reads the content of the page the
-  user is on, only when the user triggers reading.
-- **Data sold / transferred to third parties / used for unrelated purposes:**
-  No to all.
-- **Remote code:** None.
-- **Privacy policy URL:** link the rendered PRIVACY.md (GitHub raw/pages or
-  the repo blob URL).
+  user is on, only when the user triggers reading. With a cloud voice (Edge
+  TTS, OpenAI, ElevenLabs) the text of what you asked it to read is sent to
+  that provider to be turned into audio; with Browser Local or Kokoro it
+  never leaves the device.
+- **Authentication information:** Yes, limited — if the user enters an
+  OpenAI or ElevenLabs API key, it is stored in the browser and sent only to
+  the provider that issued it. PageVoice has no accounts of its own.
+- **Data sold / transferred to third parties / used for unrelated
+  purposes:** No to all. Text goes to the chosen voice provider only to
+  produce the audio the user asked for — the single purpose, not an
+  unrelated transfer.
+- **Remote code:** None. Every library the extension runs ships inside the
+  package (pdf.js, pinned).
+- **Privacy policy URL:** https://github.com/h-mascot/pagevoice/blob/main/PRIVACY.md
+  — the public repository (visibility verified 2026-11-29). The raw view,
+  https://raw.githubusercontent.com/h-mascot/pagevoice/main/PRIVACY.md,
+  answered HTTP 200 with the policy. Paste one of these; the earlier note
+  "link the rendered PRIVACY.md" was never a URL the form accepts.
+
+## Permission justifications (Privacy practices → each permission)
+
+One entry per permission, written for the justification box the dashboard
+shows next to it. Every host below is one the shipped code contacts; a test
+(`manifest.test.js`) fails the build when a host permission has no reference
+in shipped code, so this list cannot drift behind the manifest silently.
+
+- **`storage`** — Remembers settings (engine, voice, speed, highlighting),
+  the listening queue and the text being read so playback survives the popup
+  closing; if the user enters an OpenAI/ElevenLabs API key it is kept here.
+  Nothing leaves the browser through this API.
+- **`activeTab`** — Reads the article text of the tab the user is on, only
+  after they click the toolbar button, press a shortcut or pick the menu
+  item.
+- **`scripting`** — Injects the extension's own content script into the
+  active tab to extract the article and show the floating player. It is a
+  no-op when the script is already on the page; it matters on tabs opened
+  before the extension was installed or reloaded. The file ships in the
+  package; no remote code.
+- **`tabs`** — Reads the URL and title of the current tab to label items
+  saved to the listening queue (including via the Alt+Shift+Q shortcut and
+  auto-advance, when no popup is open) and to send play/pause/highlight
+  messages to the page.
+- **`offscreen`** — Opens the extension's own offscreen document to play
+  audio and extract PDF text after the popup closes (Manifest V3 service
+  workers cannot play audio).
+- **`contextMenus`** — Adds the "Read from here" item to the page's
+  right-click menu.
+- **`declarativeNetRequestWithHostAccess`** — Exactly one static rule
+  (`rules/edge-tts-user-agent.json`) that sets an Edge `User-Agent` on the
+  WebSocket requests PageVoice itself makes to `speech.platform.bing.com`;
+  Microsoft rejects the handshake without it and a page cannot set
+  WebSocket headers. It blocks nothing and never touches a website's own
+  requests.
+- **Host `https://speech.platform.bing.com/*` and
+  `wss://speech.platform.bing.com/*`** — Edge TTS (default voice): sends the
+  text the user asked to read to Microsoft's speech endpoint and receives
+  audio. The `wss` pattern covers the WebSocket; `https` patterns do not.
+- **Host `https://translate.google.com/*`** — Backup voice when the Edge
+  endpoint is unreachable: the same text goes to Google Translate's
+  text-to-speech endpoint. The popup says "(backup voice)" while it is in
+  use.
+- **Host `https://api.openai.com/*`** — OpenAI TTS, only if the user selects
+  it and enters their own API key.
+- **Host `https://api.elevenlabs.io/*`** — ElevenLabs, only if the user
+  selects it and enters their own API key.
+- **Host `http://127.0.0.1:8881/*`** — Optional self-hosted Kokoro server on
+  the user's own machine; nothing is sent there unless the user selects
+  Kokoro.
+- **Host `<all_urls>`** — the content script that extracts the article and
+  shows the floating player, on whatever page the user is reading; it acts
+  only on user action (see Review risk notes).
 
 ## Review risk notes
 
@@ -100,8 +168,8 @@ See PRIVACY.md in the repository. No data collection, no tracking.
 
 ## Upload package
 
-- [ ] Zip for this submission: `dist/pagevoice-2.2.5.zip` — `bash scripts/package-zip.sh`
-      from a clean checkout of the `v2.2.5` tag. It holds the extension's
+- [ ] Zip for this submission: `dist/pagevoice-2.2.6.zip` — `bash scripts/package-zip.sh`
+      from a clean checkout of the `v2.2.6` tag. It holds the extension's
       runtime files only (no tests, docs or dev tooling). After any release
       newer than the one named here, rebuild and update this draft first; a
       zip that predates a fix re-submits the defect.

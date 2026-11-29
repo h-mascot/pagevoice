@@ -2,7 +2,7 @@
  * offscreen.js — PageVoice Offscreen Document (v2)
  *
  * Handles ALL audio playback:
- *   - Edge TTS  (free, StreamElements fetch + Bing fallback, default)
+ *   - Edge TTS  (free, Bing WebSocket + Google Translate TTS backup, default)
  *   - OpenAI TTS (API key, REST)
  *   - ElevenLabs  (API key, REST)
  *   - Browser Local TTS (SpeechSynthesis)
@@ -507,10 +507,9 @@ async function readResponseError(res) {
   }
 }
 
-// ─── Edge TTS (StreamElements primary, Bing fallback) ────────────────────────
+// ─── Edge TTS (Bing WebSocket primary, Google Translate TTS backup) ─────────
 //
-// Primary: https://api.streamelements.com/kappa/v2/speech
-// Fallback protocol reference: https://github.com/rany2/edge-tts
+// Primary protocol reference: https://github.com/rany2/edge-tts
 // wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1
 // ?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&ConnectionId=<UUID>
 //   &Sec-MS-GEC=<v2 token>&Sec-MS-GEC-Version=2-143.0.3650.75
@@ -528,9 +527,8 @@ async function readResponseError(res) {
 
 const EDGE_TOKEN  = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const EDGE_WS_URL = `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${EDGE_TOKEN}`;
-const STREAMELEMENTS_TTS_URL = "https://api.streamelements.com/kappa/v2/speech";
 
-// Pure logic (StreamElements voice mapping, XML escaping, speed clamps,
+// Pure logic (XML escaping, speed clamps,
 // prosody conversion, sentence splitting, text chunking) lives in
 // lib/pv-utils.js — loaded by offscreen.html BEFORE this file, so its
 // top-level declarations are globals here and unit-testable in Node.

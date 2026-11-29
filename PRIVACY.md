@@ -62,6 +62,7 @@ sent to us or to any party other than the provider the key belongs to.
   reading, on your action.
 - `storage` — remember your settings and API keys locally.
 - `offscreen` — keep audio playing after the popup closes.
+- `contextMenus` — the "Read from here" item in the page's right-click menu.
 - Host permissions for the TTS providers listed above, and `127.0.0.1:8881`
   for an optional self-hosted Kokoro server.
 - `declarativeNetRequestWithHostAccess` — one static rule that sets an Edge
@@ -77,6 +78,9 @@ new extension release. 2026-11-29 (v2.2.4): added the
 `declarativeNetRequestWithHostAccess` permission line above.
 2026-11-29 (v2.2.5): noted that the text being read is held in session
 storage while playback is active or paused.
+2026-11-29 (v2.2.6): removed the host permission for
+`api.streamelements.com` — no shipped code path contacted it, so the list
+above is now exact — and added the `contextMenus` line.
 
 ## Contact
 

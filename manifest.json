@@ -1,13 +1,12 @@
 {
   "manifest_version": 3,
   "name": "PageVoice",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "description": "Read articles aloud — Edge TTS, OpenAI, ElevenLabs, or local TTS",
   "permissions": ["storage", "activeTab", "scripting", "offscreen", "tabs", "contextMenus", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "https://api.elevenlabs.io/*",
     "https://api.openai.com/*",
-    "https://api.streamelements.com/*",
     "https://translate.google.com/*",
     "https://speech.platform.bing.com/*",
     "wss://speech.platform.bing.com/*",
