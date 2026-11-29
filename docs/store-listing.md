@@ -1,7 +1,10 @@
 # Chrome Web Store Listing — Draft
 
 Everything needed for the first submission. Owner account actions marked
-**[human]**. Target version: **v2.2.0** (see CHANGELOG.md).
+**[human]**. Target version: **v2.2.5** (the newest entry in CHANGELOG.md).
+Every version named in this draft — this line, the zip name, the release tag —
+has to match `manifest.json`: `scripts/package-zip.sh` refuses to build the
+upload zip while it does not.
 
 ## Store account prerequisites **[human]**
 
@@ -95,10 +98,16 @@ See PRIVACY.md in the repository. No data collection, no tracking.
 - Review typically completes within a few days; can stretch to weeks.
 - After approval you have 30 days to publish.
 
+## Upload package
+
+- [ ] Zip for this submission: `dist/pagevoice-2.2.5.zip` — `bash scripts/package-zip.sh`
+      from a clean checkout of the `v2.2.5` tag. It holds the extension's
+      runtime files only (no tests, docs or dev tooling). After any release
+      newer than the one named here, rebuild and update this draft first; a
+      zip that predates a fix re-submits the defect.
+
 ## Post-submission checklist
 
-- [ ] Build the upload zip: `bash scripts/package-zip.sh` (run from a clean
-      checkout of the `v2.2.2` tag) → `dist/pagevoice-2.2.2.zip`
 - [ ] Verify listing renders correctly in incognito preview
 - [ ] Test the "installed from store" build end-to-end (not just unpacked)
 - [ ] Mirror listing to Edge Add-ons (same Chromium package)
