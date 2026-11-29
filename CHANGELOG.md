@@ -1,5 +1,41 @@
 # Changelog
 
+## v2.2.7 — 2026-11-29
+
+Fixes issue #33. On a cold Bing Edge TTS stream the first audible word
+could wait 14–40 s, and when a part ran past the 30 s backup timer the
+Edge audio that had already arrived was thrown away for the Google voice.
+The cause was structural: a part was played only after its whole MP3 had
+been received. PageVoice now plays Edge audio as the MP3 frames arrive.
+314 tests, all green at baseline speed; the new streaming, prefetch,
+stall-recovery and fallback tests fail on the v2.2.6 sources.
+
+### Changed
+
+- **Edge TTS audio streams while it downloads.** Each part's MP3 frames are
+  appended to a MediaSource as Bing sends them and playback starts at the
+  first frame, so a cold part begins speaking in a few seconds instead of
+  waiting for the whole stream (issue #33, option A). Browsers without
+  MediaSource keep the whole-file path.
+- **One part is prefetched ahead.** While a part plays, the next part's
+  stream starts, so the hand-over between parts no longer waits for a cold
+  connection. A prefetch that fails never interrupts the part that is
+  playing; the normal Edge-loss policy applies when that part comes up.
+- **A stalled stream keeps what it received.** If Bing stops sending audio
+  part-way through a part, PageVoice plays what arrived, then asks Bing for
+  only the words not yet spoken (the word-boundary metadata gives the cut).
+  If no reliable cut exists, or the retry returns no audio, the Google
+  backup voice speaks the rest and stays selected. A part that yields no
+  audio at all keeps the existing rule: Google before any Edge audio has
+  played, otherwise the "connection lost" stop.
+- **Buffering is now visible and bounded.** Bing sends audio in bursts a
+  few seconds apart, so a stream can run dry while it is still arriving. The
+  status shows `Buffering…` while audio refills and the keep-alive covers
+  the pause; a resume policy (pure, unit-tested in `lib/pv-stream.js`)
+  waits for 6, 10, 15 and then 20 media seconds ahead after successive
+  underruns — scaled by playback speed, kept between 2 and 20 seconds —
+  instead of stuttering or holding until the end of the stream.
+
 ## v2.2.6 — 2026-11-29
 
 A release-hygiene release ahead of the first Chrome Web Store submission.
