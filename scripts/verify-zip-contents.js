@@ -44,6 +44,21 @@ for (const war of manifest.web_accessible_resources || []) {
   for (const r of war.resources || []) if (!r.includes("*")) add(r, "web_accessible_resources");
 }
 for (const [size, rel] of Object.entries(manifest.icons || {})) add(rel, `manifest icon ${size}`);
+for (const rs of (manifest.declarative_net_request || {}).rule_resources || []) {
+  add(rs.path, "manifest declarative_net_request.rule_resources");
+}
+if ((manifest.declarative_net_request || {}).rule_resources?.length) {
+  // modifyHeaders rules need host access to the request URL, and an
+  // https:// host pattern does not cover wss:// — without the matching
+  // host permission Chrome silently skips the header change (seen live with
+  // the Edge TTS User-Agent rule). The rule ↔ permission contract itself is
+  // pinned by manifest.test.js; this guard only catches the API permission:
+  // the host-scoped one is sufficient (verified in Chromium 151) and the
+  // broad one is deliberately not requested.
+  if (!manifest.permissions.includes("declarativeNetRequestWithHostAccess")) {
+    missing.push("permissions: declarativeNetRequestWithHostAccess  (manifest rule_resources present)");
+  }
+}
 
 // Only scan files that are actually in the zip — a reference from a file
 // that itself failed to ship is caught by the manifest/entry checks above.

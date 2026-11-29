@@ -1,5 +1,30 @@
 # Changelog
 
+## v2.2.4 — 2026-11-29
+
+Edge TTS (the default engine) had been silently falling back to the Google
+Translate voice after Microsoft tightened the speech endpoint: the handshake
+now needs a v2 `Sec-MS-GEC` token and an Edge `User-Agent`. Found in the
+round-3 real-browser smoke. 260 tests, all green at baseline speed.
+
+### Fixed
+
+- **Edge TTS never reached Microsoft's voices** — every "Edge" playback ran
+  on the Google Translate fallback (the status said "Playing… (backup
+  voice)"). The handshake URL now carries a v2 `Sec-MS-GEC` token (the token
+  implementation is pinned to the reference implementation by differential
+  vectors), 32-hex `ConnectionId` / `X-RequestId` ids, and the Edge
+  `User-Agent` set by one static `declarativeNetRequest` rule
+  (`rules/edge-tts-user-agent.json`: websocket requests to
+  `speech.platform.bing.com` only). Proven in real Chromium 151 from the
+  packaged zip: the handshake answers `101` and returns word-boundary
+  metadata and audio; with the rule removed the handshake fails.
+- **Playback could stop with an empty status during a slow fetch** — Chrome
+  closes an offscreen document 30 s after its last audio, which a slow
+  whole-chunk fetch can outlive. A looping silent WAV now holds the document
+  open from the first fetch until the real audio takes over, and stops on
+  play, stop or finish — or by itself after two minutes at most.
+
 ## v2.2.3 — 2026-11-27
 
 Operator contribution (fikayo1, direct commit 2619ad9): fixed word

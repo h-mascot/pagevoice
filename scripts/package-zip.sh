@@ -14,6 +14,7 @@ OUT="${1:-dist/pagevoice-${VERSION}.zip}"
 # Runtime file set (must match manifest.json + all script tags / importScripts):
 #  - manifest + extension pages/scripts/styles + icons
 #  - lib/pv-*.js pure modules (loaded by background, offscreen, content, popup)
+#  - rules/*.json static declarativeNetRequest rulesets
 #  - vendored pdf.js build files (lazy-loaded by offscreen on PDF import)
 RUNTIME_FILES=(
   manifest.json
@@ -32,6 +33,13 @@ for f in lib/pv-*.js; do
     *.test.js) ;;
     *) RUNTIME_FILES+=("$f") ;;
   esac
+done
+
+# Static declarativeNetRequest rulesets (manifest declarative_net_request).
+# Globbed like the lib modules; scripts/verify-zip-contents.js additionally
+# fails the build if a rule_resources path is missing from the zip.
+for f in rules/*.json; do
+  RUNTIME_FILES+=("$f")
 done
 
 RUNTIME_FILES+=(

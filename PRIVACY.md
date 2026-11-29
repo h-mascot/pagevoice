@@ -1,6 +1,6 @@
 # PageVoice Privacy Policy
 
-_Last updated: 2026-11-24_
+_Last updated: 2026-11-29_
 
 PageVoice is a browser extension that reads web articles aloud. This policy
 explains what happens to your data when you use it.
@@ -61,11 +61,17 @@ sent to us or to any party other than the provider the key belongs to.
 - `offscreen` — keep audio playing after the popup closes.
 - Host permissions for the TTS providers listed above, and `127.0.0.1:8881`
   for an optional self-hosted Kokoro server.
+- `declarativeNetRequestWithHostAccess` — one static rule that sets an Edge
+  `User-Agent` on the WebSocket requests PageVoice itself makes to
+  `speech.platform.bing.com` (Microsoft requires it). The shipped ruleset is
+  exactly that one rule (pinned by a test): it does not block or filter
+  anything, and it does not touch requests made by websites.
 
 ## Changes
 
 Material changes to this policy will update the date above and ship with a
-new extension release.
+new extension release. 2026-11-29 (v2.2.4): added the
+`declarativeNetRequestWithHostAccess` permission line above.
 
 ## Contact
 
