@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.2.6 — 2026-11-29
+
+A release-hygiene release ahead of the first Chrome Web Store submission.
+Nothing about playback changes — and nothing in this release stops
+contacting a host it ever contacted: the host it stops asking permission
+for was never contacted by any shipped version. 287 tests, all green at
+baseline speed.
+
+### Changed
+
+- **Removed an unused host permission.** The manifest still asked for access
+  to `api.streamelements.com`, a leftover from an early Edge TTS path that
+  the Bing WebSocket replaced before the first release. Chrome shows every
+  host permission to the user at install, and the Web Store asks for a
+  justification for each; a host the code never contacts has none. The dead
+  constant and voice map that kept it looking alive are gone, and a new test
+  now fails the suite whenever a host permission has no reference in shipped
+  code.
+- **The store-listing draft now justifies every permission and host** the
+  manifest requests, for the dashboard's per-permission fields, and names a
+  public privacy-policy URL to paste instead of a placeholder.
+
 ## v2.2.5 — 2026-11-29
 
 Two defects with one cause: Chrome closes an offscreen document 30 seconds

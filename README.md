@@ -156,7 +156,7 @@ voices (with your own key), and the voice list your Kokoro server reports.
 - **Keyboard commands:** play-pause, stop, save-to-queue (see `commands` in
   manifest.json)
 - **Host permissions:** the TTS engine endpoints (ElevenLabs, OpenAI,
-  StreamElements, Google Translate, Bing Speech for Edge TTS) plus
+  Google Translate and Bing Speech for Edge TTS) plus
   `127.0.0.1:8881` for optional Kokoro — text only ever goes to the engine
   you select
 - **Vendored libraries:** pdf.js pinned at 3.11.174 (see
