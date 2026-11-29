@@ -11,6 +11,13 @@ cd "$(dirname "$0")/.."
 VERSION="$(node -p "require('./manifest.json').version")"
 OUT="${1:-dist/pagevoice-${VERSION}.zip}"
 
+# Guard: the store-listing draft must name the version being packaged.
+# v2.2.3-v2.2.5 all shipped while docs/store-listing.md still told the owner
+# to upload v2.2.0 / the v2.2.2 zip — builds that were later withdrawn. The
+# draft is the checklist followed at submission time, so it is checked here,
+# before anything else is read or written.
+node scripts/check-store-listing.js .
+
 # Runtime file set (must match manifest.json + all script tags / importScripts):
 #  - manifest + extension pages/scripts/styles + icons
 #  - lib/pv-*.js pure modules (loaded by background, offscreen, content, popup)
