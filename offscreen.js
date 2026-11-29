@@ -161,6 +161,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         localPlaybackId++;
         if (localHighlightTimer) clearInterval(localHighlightTimer);
         localHighlightTimer = null;
+        stopKeepAlive();
         if (currentAudio) { currentAudio.pause(); currentAudio = null; }
         if (typeof speechSynthesis !== "undefined") { speechSynthesis.cancel(); }
         sendResponse({ ok: true });
@@ -250,11 +251,53 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 function reportState(state, statusText, extra = {}) {
   currentState  = state;
   currentStatus = statusText;
+  // A stopped player must let Chrome close the document again.
+  if (state === "stopped") stopKeepAlive();
   chrome.runtime.sendMessage({
     target: "background",
     type:   "stateUpdate",
     payload: { state, statusText, ...extra },
   }).catch(() => {});
+}
+
+// ─── Offscreen keep-alive ─────────────────────────────────────────────────────
+//
+// Chrome closes an AUDIO_PLAYBACK offscreen document 30 s after its last audio.
+// Cloud engines fetch a WHOLE chunk before the first sample, and on a slow
+// network that fetch can outlive the window — the document (and the playback)
+// then dies mid-fetch with an empty status. A looping silent WAV
+// (lib/pv-utils.js silentWavBytes: DC silence, nothing audible) holds the
+// document open from the first fetch until the real audio takes over.
+// Best-effort: nothing here may break playback if Audio is unavailable, and
+// the loop is time-bounded so it can never outlive the fetch it protects.
+
+let keepAliveAudio = null;
+let keepAliveTimer = null;
+
+// Longest engine request cap is 60 s (Kokoro). If an engine loop ever dies
+// between starting a fetch and playing or reporting a stop, the silent loop
+// stops by itself here and Chrome can close the document again.
+const KEEP_ALIVE_MAX_MS = 120000;
+
+function startKeepAlive() {
+  if (isStopped) return;
+  if (currentAudio && !currentAudio.paused) return;
+  try {
+    if (!keepAliveAudio) {
+      keepAliveAudio      = new Audio(URL.createObjectURL(new Blob([silentWavBytes(2)], { type: "audio/wav" })));
+      keepAliveAudio.loop = true;
+    }
+    if (keepAliveTimer) clearTimeout(keepAliveTimer);
+    keepAliveTimer = setTimeout(stopKeepAlive, KEEP_ALIVE_MAX_MS);
+    const playing = keepAliveAudio.play();
+    if (playing && typeof playing.catch === "function") playing.catch(() => {});
+  } catch (_) { stopKeepAlive(); }
+}
+
+function stopKeepAlive() {
+  if (keepAliveTimer) { clearTimeout(keepAliveTimer); keepAliveTimer = null; }
+  if (!keepAliveAudio) return;
+  try { keepAliveAudio.pause(); } catch (_) {}
 }
 
 // ─── Highlight reporting (issue #4) ──────────────────────────────────────────
@@ -335,6 +378,8 @@ function makeHighlightTracker(engine, chunk, wordEvents) {
 function playAudioBlob(blob, playbackRate = 1.0, onTime = null) {
   return new Promise((resolve, reject) => {
     if (isStopped) { resolve(); return; }
+    // The real audio takes over the document's AUDIO_PLAYBACK justification.
+    stopKeepAlive();
     const url      = URL.createObjectURL(blob);
     const audio    = new Audio(url);
     const safeRate = clampAudioRate(playbackRate);
@@ -428,6 +473,18 @@ async function readResponseError(res) {
 // Fallback protocol reference: https://github.com/rany2/edge-tts
 // wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1
 // ?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&ConnectionId=<UUID>
+//   &Sec-MS-GEC=<v2 token>&Sec-MS-GEC-Version=2-143.0.3650.75
+//
+// Since 2026-10-12 Microsoft answers that handshake with HTTP 403 unless the
+// URL carries a v2 Sec-MS-GEC token AND the User-Agent looks like Edge. The
+// token comes from edgeSynthWsUrl() (lib/pv-utils.js); the User-Agent is set
+// by the static declarativeNetRequest rule rules/edge-tts-user-agent.json
+// (pages cannot set WebSocket headers themselves; the manifest grants the
+// host-scoped declarativeNetRequestWithHostAccess permission, verified
+// sufficient in Chromium 151 — see manifest.test.js). ConnectionId and
+// X-RequestId must be 32-hex UUIDs (mkConnectionId) — a 36-char id passes
+// the handshake and then gets a 1002 protocol error. Without any of these,
+// every "Edge" playback silently ran on the Google Translate fallback.
 
 const EDGE_TOKEN  = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const EDGE_WS_URL = `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${EDGE_TOKEN}`;
@@ -439,7 +496,11 @@ const STREAMELEMENTS_TTS_URL = "https://api.streamelements.com/kappa/v2/speech";
 // top-level declarations are globals here and unit-testable in Node.
 
 function mkConnectionId() {
-  return "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx".replace(/x/g, () =>
+  // UUIDv4 without dashes (32 hex) — the shape the Edge client and the
+  // edge-tts reference send for ConnectionId / X-RequestId. The old 36-char
+  // id passes the handshake but gets a 1002 protocol error after the ssml
+  // frame (seen 2026-11-28), which reads as "no audio received".
+  return "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx".replace(/x/g, () =>
     Math.floor(Math.random() * 16).toString(16)
   );
 }
@@ -539,7 +600,8 @@ function edgeTTSChunkViaBing(voiceName, text, speedRate) {
   return new Promise((resolve, reject) => {
     const connectionId = mkConnectionId();
     const requestId    = mkConnectionId();
-    const wsUrl        = `${EDGE_WS_URL}&ConnectionId=${connectionId}`;
+    // Fresh v2 Sec-MS-GEC token per connection (5-minute time window).
+    const wsUrl        = edgeSynthWsUrl(EDGE_WS_URL, connectionId, Date.now() / 1000);
 
     let ws;
     try {
@@ -633,6 +695,7 @@ async function speakWithEdgeTTS(text, voiceName, speed, startChunk = 0) {
     reportState("playing", `Fetching audio… ${i + 1}/${chunks.length}`, {
       chunk: i + 1, totalChunks: chunks.length, engine: "edge",
     });
+    startKeepAlive();
     reportHighlight("edge", chunks[i], 0, 0);
 
     try {
@@ -642,7 +705,7 @@ async function speakWithEdgeTTS(text, voiceName, speed, startChunk = 0) {
       if (isStopped) return;
       provider = "bing";
       reportState("playing", `Playing… ${i + 1}/${chunks.length}`, {
-        chunk: i + 1, totalChunks: chunks.length, engine: "edge",
+        chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "bing",
       });
       await playAudioBlob(blob, playbackSpeed, makeHighlightTracker("edge", chunks[i], wordEvents));
       while (isPaused && !isStopped) { await sleep(100); }
@@ -653,10 +716,15 @@ async function speakWithEdgeTTS(text, voiceName, speed, startChunk = 0) {
       }
       try {
         // Fallback: Google Translate TTS (free, no auth) — no word metadata,
-        // so highlighting falls back to proportional estimation.
+        // so highlighting falls back to proportional estimation. Said out
+        // loud in the status: the listener is on a different voice.
+        startKeepAlive();
         const blob = await edgeTTSChunkViaGoogle(voice, chunks[i].text);
         if (isStopped) return;
         provider = "google";
+        reportState("playing", `Playing… ${i + 1}/${chunks.length} (backup voice)`, {
+          chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "google",
+        });
         await playAudioBlob(blob, playbackSpeed, makeHighlightTracker("edge", chunks[i], null));
         while (isPaused && !isStopped) { await sleep(100); }
       } catch (googleErr) {
@@ -706,6 +774,7 @@ async function speakWithOpenAI(text, voice, speed, apiKey, startChunk = 0) {
     reportState("playing", `Fetching audio… ${i + 1}/${chunks.length}`, {
       chunk: i + 1, totalChunks: chunks.length, engine: "openai",
     });
+    startKeepAlive();
     reportHighlight("openai", chunks[i], 0, 0);
 
     try {
@@ -772,6 +841,7 @@ async function speakWithElevenLabs(text, voice, speed, apiKey, startChunk = 0) {
     reportState("playing", `Fetching audio… ${i + 1}/${chunks.length}`, {
       chunk: i + 1, totalChunks: chunks.length, engine: "elevenlabs",
     });
+    startKeepAlive();
     reportHighlight("elevenlabs", chunks[i], 0, 0);
 
     try {
@@ -999,6 +1069,7 @@ async function speakWithKokoro(text, voice, speedRate, startChunk = 0) {
     reportState("playing", `Fetching Kokoro audio… ${i + 1}/${chunks.length}`, {
       chunk: i + 1, totalChunks: chunks.length, engine: "kokoro",
     });
+    startKeepAlive();
     reportHighlight("kokoro", chunks[i], 0, 0);
 
     try {

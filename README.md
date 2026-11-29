@@ -150,7 +150,9 @@ voices (with your own key), and the voice list your Kokoro server reports.
 
 - **Manifest Version:** 3 (MV3) — no build step; what's committed is what
   ships
-- **Permissions:** storage, activeTab, scripting, offscreen, tabs, contextMenus
+- **Permissions:** storage, activeTab, scripting, offscreen, tabs, contextMenus,
+  declarativeNetRequestWithHostAccess (one rule: the Edge `User-Agent` on
+  PageVoice's own requests to Microsoft's speech endpoint)
 - **Keyboard commands:** play-pause, stop, save-to-queue (see `commands` in
   manifest.json)
 - **Host permissions:** the TTS engine endpoints (ElevenLabs, OpenAI,

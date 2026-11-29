@@ -1,17 +1,27 @@
 {
   "manifest_version": 3,
   "name": "PageVoice",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "Read articles aloud — Edge TTS, OpenAI, ElevenLabs, or local TTS",
-  "permissions": ["storage", "activeTab", "scripting", "offscreen", "tabs", "contextMenus"],
+  "permissions": ["storage", "activeTab", "scripting", "offscreen", "tabs", "contextMenus", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "https://api.elevenlabs.io/*",
     "https://api.openai.com/*",
     "https://api.streamelements.com/*",
     "https://translate.google.com/*",
     "https://speech.platform.bing.com/*",
+    "wss://speech.platform.bing.com/*",
     "http://127.0.0.1:8881/*"
   ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "edge-tts-user-agent",
+        "enabled": true,
+        "path": "rules/edge-tts-user-agent.json"
+      }
+    ]
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
