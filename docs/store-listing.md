@@ -1,7 +1,7 @@
 # Chrome Web Store Listing — Draft
 
 Everything needed for the first submission. Owner account actions marked
-**[human]**. Target version: **v2.2.6** (the newest entry in CHANGELOG.md).
+**[human]**. Target version: **v2.2.7** (the newest entry in CHANGELOG.md).
 Every version named in this draft — this line, the zip name, the release tag —
 has to match `manifest.json`: `scripts/package-zip.sh` refuses to build the
 upload zip while it does not.
@@ -168,8 +168,8 @@ in shipped code, so this list cannot drift behind the manifest silently.
 
 ## Upload package
 
-- [ ] Zip for this submission: `dist/pagevoice-2.2.6.zip` — `bash scripts/package-zip.sh`
-      from a clean checkout of the `v2.2.6` tag. It holds the extension's
+- [ ] Zip for this submission: `dist/pagevoice-2.2.7.zip` — `bash scripts/package-zip.sh`
+      from a clean checkout of the `v2.2.7` tag. It holds the extension's
       runtime files only (no tests, docs or dev tooling). After any release
       newer than the one named here, rebuild and update this draft first; a
       zip that predates a fix re-submits the defect.

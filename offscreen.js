@@ -20,6 +20,7 @@ const DEFAULT_ELEVENLABS_KEY = "";
 // by offscreen.html); the 60s TTS request timeout stays here — synthesis
 // of a large chunk legitimately takes seconds, unlike the fast probe.
 const KOKORO_REQUEST_TIMEOUT_MS = 60000;
+const EDGE_STREAM_WATCHDOG_MS = 15000;
 
 // ─── Playback state ───────────────────────────────────────────────────────────
 
@@ -28,8 +29,11 @@ let isStopped       = false;
 let isPaused        = false;
 let currentState    = "stopped";
 let currentStatus   = "";
+let statusBeforePause = "";
 let playbackSpeed   = 1;
 let localHighlightTimer = null;
+const activeEdgeStreams = new Set();
+let activeAudioCleanup = null;
 
 // ─── PDF import — vendored pdf.js, lazy-loaded (issue #5) ────────────────────
 //
@@ -55,6 +59,19 @@ function loadScriptOnce(src) {
     el.onerror = () => reject(new Error("Failed to load " + src));
     document.head.appendChild(el);
   });
+}
+
+let _pvStreamLoad = null;
+async function ensureEdgeStreamPolicy() {
+  if (typeof globalThis !== "undefined" && typeof globalThis.shouldResumeEdgeStream === "function") {
+    return globalThis.shouldResumeEdgeStream;
+  }
+  if (typeof document?.createElement !== "function") return null;
+  if (!_pvStreamLoad) _pvStreamLoad = loadScriptOnce("lib/pv-stream.js");
+  try { await _pvStreamLoad; }
+  catch (error) { _pvStreamLoad = null; throw error; }
+  return typeof globalThis.shouldResumeEdgeStream === "function"
+    ? globalThis.shouldResumeEdgeStream : null;
 }
 
 function ensurePdfJs() {
@@ -140,6 +157,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       case "pause": {
         isPaused = true;
+        statusBeforePause = currentStatus;
         // A paused player must let Chrome close the document again (resume
         // knows how to restart it); a loop left running would escalate to the tone.
         stopKeepAlive();
@@ -152,9 +170,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
       case "resume": {
         isPaused = false;
-        if (currentAudio) { currentAudio.play().catch(() => {}); }
+        let audioResume = null;
+        let hasAudioHook = false;
+        if (currentAudio) {
+          const resume = currentAudio.__pvResume;
+          hasAudioHook = typeof resume === "function";
+          const playing = typeof resume === "function" ? resume() : currentAudio.play();
+          audioResume = playing;
+          if (playing && typeof playing.catch === "function") playing.catch(() => {});
+        }
         else if (typeof speechSynthesis !== "undefined") { speechSynthesis.resume(); }
-        reportState("playing", currentStatus);
+        if (audioResume?.held) reportState("playing", audioResume.status || "Buffering…");
+        else if (!currentAudio || !hasAudioHook || !currentAudio.__pvResumeReportsState) {
+          reportState("playing", statusBeforePause || currentStatus);
+        }
         sendResponse({ ok: true });
         break;
       }
@@ -165,6 +194,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         if (localHighlightTimer) clearInterval(localHighlightTimer);
         localHighlightTimer = null;
         stopKeepAlive();
+        for (const stream of [...activeEdgeStreams]) {
+          try { stream.cancel(); } catch (_) {}
+        }
+        if (activeAudioCleanup) {
+          try { activeAudioCleanup(); } catch (_) {}
+        }
         if (currentAudio) { currentAudio.pause(); currentAudio = null; }
         if (typeof speechSynthesis !== "undefined") { speechSynthesis.cancel(); }
         sendResponse({ ok: true });
@@ -175,7 +210,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const rate = Number(message.payload?.speed);
         if (Number.isFinite(rate) && rate >= 0.5 && rate <= 3) {
           playbackSpeed = rate;
-          if (currentAudio) currentAudio.playbackRate = rate;
+          if (currentAudio) {
+            currentAudio.playbackRate = rate;
+            if (typeof currentAudio.__pvSpeedChange === "function") currentAudio.__pvSpeedChange();
+          }
           sendResponse({ ok: true });
         } else {
           sendResponse({ ok: false });
@@ -294,9 +332,13 @@ const KEEP_ALIVE_MAX_MS = 120000;
 // at 20 s leaves Chrome's audibility detection a comfortable margin.
 const KEEP_ALIVE_ESCALATE_MS = 20000;
 
-function startKeepAlive() {
+function startKeepAlive(reason = "fetch") {
   if (isStopped) return;
-  if (currentAudio && !currentAudio.paused) return;
+  // A buffering media element is still the active player, but Chrome marks
+  // the document inaudible while it waits for more bytes. The explicit
+  // buffering reason is the only path allowed to start the helper alongside
+  // a currently-playing element.
+  if (currentAudio && !currentAudio.paused && reason !== "buffering") return;
   try {
     if (!keepAliveAudio) {
       keepAliveAudio      = new Audio(URL.createObjectURL(new Blob([silentWavBytes(2)], { type: "audio/wav" })));
@@ -391,19 +433,41 @@ function reportHighlight(engine, chunk, localSentence, word) {
 function makeHighlightTracker(engine, chunk, wordEvents) {
   const sentences = splitIntoSentences(chunk.text);
   const starts = sentenceStartOffsets(sentences);
-  const eventOffsets = Array.isArray(wordEvents) && wordEvents.length > 0
-    ? mapWordEventsToCharOffsets(chunk.text, wordEvents)
-    : null;
+  // Bing metadata arrives interleaved with audio. Recompute lazily only when
+  // the array grows; this keeps every already-mapped event stable while
+  // allowing a tracker created before the first metadata frame to catch up.
+  let mappedEventCount = -1;
+  let eventOffsets = null;
+  const sourceText = typeof chunk?.highlightSourceText === "string"
+    ? chunk.highlightSourceText
+    : chunk.text;
+  const sourceSentences = splitIntoSentences(sourceText);
+  const sourceStarts = sentenceStartOffsets(sourceSentences);
+  const sourceCharOffset = Math.max(0, Math.floor(Number(chunk?.highlightCharOffset) || 0));
+
+  const refreshEventOffsets = () => {
+    if (!Array.isArray(wordEvents)) return null;
+    if (mappedEventCount !== wordEvents.length) {
+      eventOffsets = mapWordEventsToCharOffsets(chunk.text, wordEvents);
+      mappedEventCount = wordEvents.length;
+    }
+    return eventOffsets;
+  };
+
   return (mediaTimeSec, durationSec) => {
     if (isStopped) return;
     let sw = null;
-    if (eventOffsets) {
+    const currentOffsets = refreshEventOffsets();
+    if (currentOffsets && currentOffsets.length > 0) {
       const ordinal = wordOrdinalAtMediaTime(wordEvents, mediaTimeSec);
-      const off = ordinal >= 0 && ordinal < eventOffsets.length ? eventOffsets[ordinal] : -1;
-      sw = off >= 0 ? charOffsetToSentenceWord(sentences, starts, off) : null;
+      const off = ordinal >= 0 && ordinal < currentOffsets.length ? currentOffsets[ordinal] : -1;
+      sw = off >= 0
+        ? charOffsetToSentenceWord(sourceSentences, sourceStarts, sourceCharOffset + off)
+        : null;
     } else if (Number.isFinite(durationSec) && durationSec > 0) {
       const fraction = Math.min(1, Math.max(0, mediaTimeSec / durationSec));
-      sw = wordOrdinalToSentenceWord(sentences, wordOrdinalFromFraction(chunk.text, fraction));
+      const off = sourceCharOffset + fractionToCharOffset(chunk.text, fraction);
+      sw = charOffsetToSentenceWord(sourceSentences, sourceStarts, off);
     } else {
       return; // duration not known yet — wait for the next timeupdate
     }
@@ -414,8 +478,10 @@ function makeHighlightTracker(engine, chunk, wordEvents) {
 // ─── Shared audio player ──────────────────────────────────────────────────────
 
 // onTime, when provided, receives (mediaTimeSec, durationSec) on every
-// audio timeupdate — used by the highlighting trackers (issue #4).
-function playAudioBlob(blob, playbackRate = 1.0, onTime = null) {
+// audio timeupdate — used by the highlighting trackers (issue #4). Optional
+// onPlaying/onEnded hooks expose actual media lifecycle without changing the
+// long-standing three-argument seam used by tests and other engines.
+function playAudioBlob(blob, playbackRate = 1.0, onTime = null, onPlaying = null, onEnded = null) {
   return new Promise((resolve, reject) => {
     if (isStopped) { resolve(); return; }
     // The real audio takes over the document's AUDIO_PLAYBACK justification.
@@ -428,32 +494,80 @@ function playAudioBlob(blob, playbackRate = 1.0, onTime = null) {
     audio.playbackRate        = safeRate;
     currentAudio = audio;
 
+    let settled = false;
+    let cleaned = false;
+    let started = false;
     const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       audio.ontimeupdate = null;
+      audio.onwaiting = null;
+      audio.onplaying = null;
+      audio.onpause = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.__pvResume = null;
+      audio.__pvResumeReportsState = false;
+      try { audio.pause(); } catch (_) {}
       URL.revokeObjectURL(url);
-      currentAudio = null;
+      if (currentAudio === audio) currentAudio = null;
+      if (activeAudioCleanup === abortPlayback || activeAudioCleanup === cleanup) activeAudioCleanup = null;
     };
+    const abortPlayback = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    activeAudioCleanup = abortPlayback;
+
+    const startPlayback = () => {
+      if (started || isPaused || isStopped) return;
+      started = true;
+      const playing = audio.play();
+      if (playing && typeof playing.catch === "function") playing.catch((error) => {
+        if (error?.name === "AbortError" && (isPaused || isStopped)) return;
+        if (settled) return;
+        cleanup();
+        settled = true;
+        reject(error);
+      });
+      return playing;
+    };
+    audio.__pvResume = startPlayback;
+    audio.__pvResumeReportsState = typeof onPlaying === "function";
 
     if (onTime) {
       audio.ontimeupdate = () => {
-        if (Number.isFinite(audio.duration) && audio.duration > 0) {
-          try { onTime(audio.currentTime, audio.duration); } catch (_) {}
-        }
+        try { onTime(audio.currentTime, audio.duration); } catch (_) {}
       };
     }
+    audio.onwaiting = () => {
+      if (isPaused || isStopped) return;
+      startKeepAlive("buffering");
+    };
+    audio.onplaying = () => {
+      if (isPaused || isStopped) return;
+      stopKeepAlive();
+      try { if (typeof onPlaying === "function") onPlaying(audio); } catch (_) {}
+    };
+    audio.onpause = () => stopKeepAlive();
 
     audio.onended = () => {
+      if (settled) return;
+      try { if (typeof onEnded === "function") onEnded(Number(audio.currentTime) || 0, audio); } catch (_) {}
+      stopKeepAlive();
+      settled = true;
       cleanup();
       resolve();
     };
     audio.onerror = () => {
+      if (settled) return;
       cleanup();
+      settled = true;
       reject(new Error("Audio playback error"));
     };
-    audio.play().catch((error) => {
-      cleanup();
-      reject(error);
-    });
+    startPlayback();
   });
 }
 
@@ -629,106 +743,635 @@ async function edgeTTSChunkViaGoogle(voiceName, text) {
   return new Blob(audioBlobs, { type: "audio/mpeg" });
 }
 
-// Synthesise a single chunk via Edge TTS WebSocket; resolves with
-// { blob, wordEvents } where wordEvents are the WordBoundary metadata
-// events: [{ offset (100ns ticks from audio start), duration, text }],
-// used for exact word-level highlighting (issue #4). Engines without
-// metadata pass wordEvents: [] and fall back to proportional estimation.
-function edgeTTSChunkViaBing(voiceName, text, speedRate) {
-  return new Promise((resolve, reject) => {
-    const connectionId = mkConnectionId();
-    const requestId    = mkConnectionId();
-    // Fresh v2 Sec-MS-GEC token per connection (5-minute time window).
-    const wsUrl        = edgeSynthWsUrl(EDGE_WS_URL, connectionId, Date.now() / 1000);
-
-    let ws;
-    try {
-      ws = new WebSocket(wsUrl);
-    } catch (err) {
-      return reject(err);
+// Synthesise one Bing chunk. The returned Promise preserves the legacy
+// `{ blob, wordEvents }` handshake contract and is augmented with stream
+// callbacks for a live MediaSource sink.
+function edgeTTSChunkViaBing(voiceName, text, speedRate, live = false) {
+  let resolveDone;
+  let rejectDone;
+  const done = new Promise((resolve, reject) => { resolveDone = resolve; rejectDone = reject; });
+  const listeners = new Set();
+  const audioChunks = [];
+  const wordEvents = [];
+  const connectionId = mkConnectionId();
+  const requestId = mkConnectionId();
+  const wsUrl = edgeSynthWsUrl(EDGE_WS_URL, connectionId, Date.now() / 1000);
+  let ws = null;
+  let turnDone = false;
+  let settled = false;
+  let cancelled = false;
+  let stalled = false;
+  let finalResult = null;
+  let streamTimer = null;
+  const clearTimers = () => {
+    if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; }
+  };
+  const mergeBlob = () => new Blob(audioChunks, { type: "audio/mpeg" });
+  const notifyChunk = (chunk) => {
+    for (const listener of [...listeners]) {
+      try { listener(chunk); } catch (_) {}
     }
-
-    ws.binaryType = "arraybuffer";
-
-    const audioChunks = [];
-    const wordEvents  = [];
-    let   turnDone    = false;
-    const timeout     = setTimeout(() => {
-      ws.close();
-      reject(new Error("Edge TTS timeout"));
-    }, 30000);
-
-    ws.onopen = () => {
-      ws.send(edgeConfigMsg());
-      ws.send(edgeSsmlMsg(requestId, voiceName, text, speedRate));
-    };
-
-    ws.onmessage = (event) => {
-      if (typeof event.data === "string") {
-        // Text frame — turn.end closes the turn; audio.metadata carries
-        // word boundary timing (wordBoundaryEnabled: "true" above).
-        if (event.data.includes("Path:turn.end")) {
-          turnDone = true;
-          ws.close();
-        } else if (event.data.includes("Path:audio.metadata")) {
-          try {
-            const headerEnd = event.data.indexOf("\r\n\r\n");
-            const body = headerEnd === -1 ? "" : event.data.slice(headerEnd + 4);
-            const meta = JSON.parse(body);
-            for (const m of meta?.Metadata || []) {
-              if (m?.Type === "WordBoundary" && Number.isFinite(m?.Data?.Offset)) {
-                wordEvents.push({
-                  offset:   m.Data.Offset,
-                  duration: m.Data.Duration || 0,
-                  text:     m.Data?.text?.Text || "",
-                });
-              }
-            }
-          } catch (_) { /* malformed metadata frame — ignore */ }
-        }
+  };
+  const stream = {
+    get wordEvents() { return wordEvents; },
+    get chunks() { return audioChunks; },
+    get stalled() { return stalled; },
+    get completed() { return settled; },
+    get result() { return finalResult; },
+    done,
+    onChunk(callback) {
+      if (typeof callback !== "function") return () => {};
+      listeners.add(callback);
+      for (const chunk of audioChunks) {
+        try { callback(chunk); } catch (_) {}
+      }
+      return () => listeners.delete(callback);
+    },
+    cancel() {
+      if (settled) return;
+      cancelled = true;
+      clearTimers();
+      try { if (ws && typeof ws.close === "function") ws.close(); } catch (_) {}
+      finish({ blob: mergeBlob(), wordEvents, chunks: audioChunks, cancelled: true });
+    },
+  };
+  const finish = (result, error) => {
+    if (settled) return;
+    settled = true;
+    finalResult = result || null;
+    clearTimers();
+    activeEdgeStreams.delete(stream);
+    if (error) rejectDone(error);
+    else resolveDone(result);
+  };
+  const closeAfterStall = () => {
+    stalled = true;
+    finish({ blob: mergeBlob(), wordEvents, chunks: audioChunks, stalled });
+    try { if (ws && typeof ws.close === "function") ws.close(); } catch (_) {}
+  };
+  const armWatchdog = () => {
+    if (streamTimer) clearTimeout(streamTimer);
+    streamTimer = setTimeout(() => {
+      if (audioChunks.length === 0) {
+        try { ws.close(); } catch (_) {}
+        finish(null, new Error("Edge TTS timeout"));
       } else {
-        // Binary frame — audio data
-        // Format: [2-byte header length][header text][audio bytes]
-        const buf        = event.data;
-        const view       = new DataView(buf);
-        const headerLen  = view.getUint16(0); // big-endian
-        const header     = new TextDecoder().decode(new Uint8Array(buf, 2, headerLen));
+        closeAfterStall();
+      }
+    }, EDGE_STREAM_WATCHDOG_MS);
+  };
+  activeEdgeStreams.add(stream);
+  done.stream = stream;
+  done.onChunk = stream.onChunk.bind(stream);
+  done.cancel = stream.cancel.bind(stream);
+  Object.defineProperty(done, "wordEvents", { get: () => wordEvents });
+  Object.defineProperty(done, "completed", { get: () => settled });
+  Object.defineProperty(done, "result", { get: () => finalResult });
 
-        if (header.includes("Path:audio")) {
-          const audioData = buf.slice(2 + headerLen);
-          audioChunks.push(audioData);
-        }
+  try {
+    ws = new WebSocket(wsUrl);
+  } catch (err) {
+    finish(null, err);
+    return done;
+  }
+  ws.binaryType = "arraybuffer";
+  armWatchdog();
+  ws.onopen = () => {
+    if (cancelled) return;
+    ws.send(edgeConfigMsg());
+    ws.send(edgeSsmlMsg(requestId, voiceName, text, speedRate));
+  };
+  ws.onmessage = (event) => {
+    if (settled || cancelled) return;
+    if (audioChunks.length > 0) armWatchdog();
+    if (typeof event.data === "string") {
+      if (event.data.includes("Path:turn.end")) {
+        turnDone = true;
+        clearTimers();
+        if (live) finish({ blob: mergeBlob(), wordEvents, chunks: audioChunks, turnDone: true });
+        try { ws.close(); } catch (_) {}
+      } else if (event.data.includes("Path:audio.metadata")) {
+        try {
+          const headerEnd = event.data.indexOf("\r\n\r\n");
+          const body = headerEnd === -1 ? "" : event.data.slice(headerEnd + 4);
+          const meta = JSON.parse(body);
+          for (const m of meta?.Metadata || []) {
+            if (m?.Type === "WordBoundary" && Number.isFinite(m?.Data?.Offset)) {
+              wordEvents.push({ offset: m.Data.Offset, duration: m.Data.Duration || 0,
+                text: m.Data?.text?.Text || "" });
+            }
+          }
+        } catch (_) { /* malformed metadata frame — ignore */ }
+      }
+      return;
+    }
+    try {
+      const buf = event.data;
+      const view = new DataView(buf);
+      const headerLen = view.getUint16(0);
+      const header = new TextDecoder().decode(new Uint8Array(buf, 2, headerLen));
+      if (!header.includes("Path:audio")) return;
+      const audioData = buf.slice(2 + headerLen);
+      if (!audioData || audioData.byteLength === 0) return;
+      audioChunks.push(audioData);
+      armWatchdog();
+      notifyChunk(audioData);
+    } catch (_) { /* malformed binary frame — ignore */ }
+  };
+  ws.onclose = () => {
+    if (settled) return;
+    clearTimers();
+    if (audioChunks.length === 0 && !turnDone && !cancelled) {
+      finish(null, new Error("Edge TTS: no audio received"));
+      return;
+    }
+    finish({ blob: mergeBlob(), wordEvents, chunks: audioChunks, stalled, cancelled });
+  };
+  ws.onerror = () => {
+    if (settled) return;
+    if (audioChunks.length > 0) closeAfterStall();
+    else {
+      try { ws.close(); } catch (_) {}
+      finish(null, new Error("Edge TTS WebSocket error"));
+    }
+  };
+  return done;
+}
+
+function edgeStreamFromSource(source) {
+  if (source && source.done && typeof source.done.then === "function") return source;
+  if (source && typeof source.then === "function") {
+    return {
+      done: source,
+      get completed() { return Boolean(source.completed); },
+      get result() { return source.result || null; },
+      onChunk: typeof source.onChunk === "function" ? source.onChunk.bind(source) : () => () => {},
+      cancel: typeof source.cancel === "function" ? source.cancel.bind(source) : () => {},
+      wordEvents: source.wordEvents || [],
+    };
+  }
+  return { done: Promise.resolve(source), completed: true, result: source, onChunk: () => () => {}, cancel: () => {}, wordEvents: [] };
+}
+
+function edgeMseSupported() {
+  try {
+    return typeof MediaSource !== "undefined"
+      && typeof MediaSource.isTypeSupported === "function"
+      && MediaSource.isTypeSupported("audio/mpeg");
+  } catch (_) { return false; }
+}
+
+function edgeBufferedAhead(audio) {
+  try {
+    const ranges = audio.buffered;
+    if (!ranges || ranges.length === 0) return 0;
+    const now = Number(audio.currentTime) || 0;
+    let current = -1;
+    for (let i = 0; i < ranges.length; i++) {
+      if (now >= ranges.start(i) - 0.05 && now <= ranges.end(i) + 0.05) {
+        current = i;
+        break;
+      }
+    }
+    if (current < 0) return 0;
+    let end = ranges.end(current);
+    for (let i = current + 1; i < ranges.length; i++) {
+      const start = ranges.start(i);
+      if (start > end + 0.05) break;
+      end = Math.max(end, ranges.end(i));
+    }
+    return Math.max(0, end - now);
+  } catch (_) { return 0; }
+}
+
+function playEdgeStream(source, playbackRate, onTime, onStarted, onStatus) {
+  const stream = edgeStreamFromSource(source);
+  if (!edgeMseSupported() || stream.completed) {
+    return stream.done.then(async (result) => {
+      if (result?.cancelled) return { cancelled: true };
+      if (result?.blob?.size === 0) throw new Error("Edge TTS: no audio received");
+      let lastTime = 0;
+      let started = false;
+      const playing = () => {
+        started = true;
+        if (typeof onStarted === "function") onStarted(result || {});
+      };
+      const ended = (time) => { lastTime = Number(time) || 0; };
+      await playAudioBlob(result?.blob, playbackRate, onTime, playing, ended);
+      // Test seams often replace playAudioBlob with a three-argument mock.
+      // Preserve their behavior while real Audio uses the actual playing hook.
+      if (!started && typeof onStarted === "function") onStarted(result || {});
+      return { ...(result || {}), lastTime };
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    let mediaSource;
+    let audio;
+    let sourceBuffer = null;
+    let queue = [];
+    let streamResult = null;
+    let sourceEnded = false;
+    let eosSent = false;
+    let playbackStarted = false;
+    let everPlayed = false;
+    let holdForBuffer = false;
+    let bufferPausePending = false;
+    let underruns = 0;
+    let lastTime = 0;
+    let done = false;
+    let cleaned = false;
+    let startedNotified = false;
+    let unsubscribe = () => {};
+    let sourceOpenHandler = null;
+    let sourceUpdateHandler = null;
+    let objectUrl = "";
+    let abortPlayer = null;
+    let policy = typeof globalThis !== "undefined" && typeof globalThis.shouldResumeEdgeStream === "function"
+      ? globalThis.shouldResumeEdgeStream : null;
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      unsubscribe();
+      if (sourceBuffer && sourceUpdateHandler && typeof sourceBuffer.removeEventListener === "function") {
+        sourceBuffer.removeEventListener("updateend", sourceUpdateHandler);
+      }
+      if (sourceBuffer?.updating && typeof sourceBuffer.abort === "function") {
+        try { sourceBuffer.abort(); } catch (_) {}
+      }
+      if (sourceBuffer && sourceUpdateHandler && sourceBuffer.onupdateend === sourceUpdateHandler) {
+        sourceBuffer.onupdateend = null;
+      }
+      if (mediaSource && sourceOpenHandler && typeof mediaSource.removeEventListener === "function") {
+        mediaSource.removeEventListener("sourceopen", sourceOpenHandler);
+      }
+      if (mediaSource && mediaSource.onsourceopen === sourceOpenHandler) mediaSource.onsourceopen = null;
+      if (audio) {
+        try { audio.pause(); } catch (_) {}
+        audio.ontimeupdate = null; audio.onwaiting = null; audio.onplaying = null;
+        audio.onpause = null; audio.onended = null; audio.onerror = null;
+        audio.__pvResume = null; audio.__pvResumeReportsState = false; audio.__pvSpeedChange = null;
+        audio.__pvHeld = false; audio.__pvBufferingStatus = null;
+      }
+      if (mediaSource && mediaSource.readyState === "open") {
+        try { mediaSource.endOfStream(); } catch (_) {}
+      }
+      if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) {} }
+      if (audio) {
+        try {
+          if (typeof audio.removeAttribute === "function") audio.removeAttribute("src");
+          audio.load?.();
+        } catch (_) {}
+      }
+      if (currentAudio === audio) currentAudio = null;
+      if (activeAudioCleanup === abortPlayer || activeAudioCleanup === cleanup) activeAudioCleanup = null;
+    };
+    const finish = (result, error) => {
+      if (done) return;
+      done = true;
+      if (error) {
+        try { stream.cancel(); } catch (_) {}
+      }
+      cleanup();
+      if (error && !isStopped) reject(error);
+      else resolve({ ...(result || {}), lastTime, stalled: Boolean(result?.stalled) });
+    };
+    const setStatus = (name) => { if (typeof onStatus === "function") onStatus(name); };
+    const notifyStarted = () => {
+      if (startedNotified) return false;
+      startedNotified = true;
+      if (typeof onStarted === "function") onStarted(streamResult || {});
+      return true;
+    };
+    const maybeResume = () => {
+      if (!audio || !holdForBuffer || isPaused || isStopped || audio.ended) return;
+      if (!policy) return;
+      const allowed = policy({ rate: clampAudioRate(audio.playbackRate), aheadSec: edgeBufferedAhead(audio),
+        underruns, streamEnded: eosSent });
+      if (!allowed) return;
+      holdForBuffer = false;
+      audio.__pvHeld = false;
+      const playing = audio.play();
+      if (playing && typeof playing.catch === "function") playing.catch((error) => {
+        if (error?.name !== "AbortError") finish(streamResult, error);
+      });
+    };
+    const startPlayback = () => {
+      if (done || playbackStarted || !audio || !sourceBuffer) return;
+      playbackStarted = true;
+      if (!isPaused) {
+        const playing = audio.play();
+        if (playing && typeof playing.catch === "function") playing.catch((error) => {
+          if (error?.name !== "AbortError") finish(streamResult, error);
+        });
       }
     };
-
-    ws.onclose = () => {
-      clearTimeout(timeout);
-      if (audioChunks.length === 0 && !turnDone) {
-        reject(new Error("Edge TTS: no audio received"));
+    const appendNext = () => {
+      if (!sourceBuffer || sourceBuffer.updating || queue.length === 0 || done) {
+        if (sourceEnded && !eosSent && sourceBuffer && !sourceBuffer.updating && queue.length === 0
+            && mediaSource?.readyState === "open") {
+          try { mediaSource.endOfStream(); }
+          catch (error) { finish(streamResult, error); return; }
+          eosSent = true;
+          maybeResume();
+          if (audio?.ended) queueMicrotask(() => { if (!done) finish(streamResult); });
+        }
         return;
       }
-      // Merge ArrayBuffers into a single Blob
-      const blob = new Blob(audioChunks, { type: "audio/mpeg" });
-      resolve({ blob, wordEvents });
+      try { sourceBuffer.appendBuffer(queue.shift()); }
+      catch (error) { finish(streamResult, error); }
     };
-
-    ws.onerror = (err) => {
-      clearTimeout(timeout);
-      reject(new Error("Edge TTS WebSocket error"));
+    const setupSource = () => {
+      if (!mediaSource || sourceBuffer || done) return;
+      try {
+        sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
+        sourceUpdateHandler = () => { if (done) return; startPlayback(); appendNext(); maybeResume(); };
+        if (typeof sourceBuffer.addEventListener === "function") sourceBuffer.addEventListener("updateend", sourceUpdateHandler);
+        else sourceBuffer.onupdateend = sourceUpdateHandler;
+        appendNext();
+      } catch (error) { finish(streamResult, error); }
     };
+    try {
+      mediaSource = new MediaSource();
+      objectUrl = URL.createObjectURL(mediaSource);
+      audio = new Audio(objectUrl);
+      audio.defaultPlaybackRate = clampAudioRate(playbackRate);
+      audio.playbackRate = clampAudioRate(playbackRate);
+      currentAudio = audio;
+      abortPlayer = () => finish({ cancelled: true });
+      activeAudioCleanup = abortPlayer;
+      audio.__pvResume = () => {
+        if (!playbackStarted) return;
+        if (holdForBuffer) {
+          startKeepAlive("buffering");
+          maybeResume();
+          return holdForBuffer
+            ? { held: true, status: audio.__pvBufferingStatus || "Buffering…" }
+            : undefined;
+        }
+        const playing = audio.play();
+        if (playing && typeof playing.catch === "function") playing.catch((error) => {
+          if (error?.name !== "AbortError") finish(streamResult, error);
+        });
+        return playing;
+      };
+      audio.__pvResumeReportsState = typeof onStarted === "function";
+      audio.__pvSpeedChange = maybeResume;
+      audio.ontimeupdate = () => {
+        lastTime = Number(audio.currentTime) || 0;
+        if (onTime) { try { onTime(audio.currentTime, audio.duration); } catch (_) {} }
+      };
+      audio.onplaying = () => {
+        if (isStopped || isPaused) return;
+        everPlayed = true; holdForBuffer = false; audio.__pvHeld = false;
+        stopKeepAlive();
+        const firstPlay = notifyStarted();
+        if (!firstPlay || typeof onStarted !== "function") setStatus("playing");
+      };
+      audio.onwaiting = () => {
+        if (isStopped || isPaused) return;
+        if (!everPlayed && !(Number(audio.currentTime) > 0)) return;
+        if (holdForBuffer) return;
+        underruns += 1;
+        holdForBuffer = true;
+        audio.__pvHeld = true;
+        setStatus("buffering");
+        audio.__pvBufferingStatus = currentStatus;
+        // Pause deliberately so a first underrun waits for the policy
+        // threshold and a second underrun stays held until EOS.
+        bufferPausePending = true;
+        try { audio.pause(); } catch (_) { bufferPausePending = false; }
+        startKeepAlive("buffering");
+        maybeResume();
+      };
+      audio.onpause = () => {
+        // A second underrun is intentionally held until EOS. Keep Chrome's
+        // document audible while the element is paused at that hold; an
+        // explicit user pause still clears it through the message router.
+        if (bufferPausePending) {
+          bufferPausePending = false;
+          return;
+        }
+        if (!(holdForBuffer && underruns >= 2 && !isPaused)) stopKeepAlive();
+      };
+      audio.onended = () => {
+        lastTime = Number(audio.currentTime) || 0;
+        stopKeepAlive();
+        finish(streamResult);
+      };
+      audio.onerror = () => {
+        try { stream.cancel(); } catch (_) {}
+        finish(streamResult, new Error("Audio playback error"));
+      };
+      sourceOpenHandler = setupSource;
+      if (typeof mediaSource.addEventListener === "function") mediaSource.addEventListener("sourceopen", sourceOpenHandler);
+      mediaSource.onsourceopen = sourceOpenHandler;
+      if (mediaSource.readyState === "open") setupSource();
+    } catch (error) { finish(streamResult, error); return; }
+    unsubscribe = stream.onChunk((chunk) => { if (!done) { queue.push(chunk); appendNext(); } });
+    stream.done.then((result) => {
+      streamResult = result || {};
+      if (result?.cancelled) { finish(result); return; }
+      if (result?.blob?.size === 0 && queue.length === 0) {
+        finish(result, new Error("Edge TTS: no audio received")); return;
+      }
+      sourceEnded = true; appendNext(); maybeResume();
+    }, (error) => finish(streamResult, error));
+    ensureEdgeStreamPolicy().then((loaded) => {
+      policy = loaded || policy;
+      maybeResume();
+    }).catch(() => {
+      // If the lazy policy script cannot load, never strand a held element at
+      // EOS; the completed stream is still safe to resume.
+      policy = ({ streamEnded }) => Boolean(streamEnded);
+      maybeResume();
+    });
   });
 }
 
+function chunkAfterEdgeStall(chunk, wordEvents, mediaTimeSec) {
+  const normalized = normalizeWhitespace(chunk?.text);
+  if (!normalized || !Array.isArray(wordEvents) || wordEvents.length === 0) return null;
+
+  // `wordOrdinalAtMediaTime` deliberately clamps to the first/last event for
+  // highlighting.  A recovery cut cannot clamp: before the first boundary it
+  // would replay from the wrong word, and after the final boundary it would
+  // make an unmapped stream look like a complete one.  Only use a boundary
+  // whose start was actually reached by the media element at the stall.
+  const mediaTime = Number(mediaTimeSec);
+  if (!Number.isFinite(mediaTime) || mediaTime < 0) return null;
+  const heardAt = mediaTime * 1e7;
+  const offsets = mapWordEventsToCharOffsets(normalized, wordEvents);
+  let heardOffset = -1;
+  let heardText = "";
+  let mappingCursor = 0;
+
+  for (let i = 0; i < wordEvents.length; i++) {
+    const event = wordEvents[i] || {};
+    const eventText = normalizeWhitespace(event.text);
+    const mapped = Number(offsets[i]);
+    const exact = eventText ? normalized.indexOf(eventText, mappingCursor) : -1;
+    if (exact !== -1) mappingCursor = exact + eventText.length;
+    const eventOffset = Number(event.offset);
+    const eventDuration = Number(event.duration);
+    const hasDuration = Number.isFinite(eventDuration) && eventDuration > 0;
+    const eventHeard = Number.isFinite(eventOffset)
+      && eventOffset <= heardAt
+      && (!hasDuration || eventOffset + eventDuration <= heardAt);
+    if (!eventHeard) continue;
+    // mapWordEventsToCharOffsets intentionally lets an unmatched spoken form
+    // inherit the previous match for highlighting.  That inherited position
+    // is not safe as an audio recovery cut, so require the event text to match
+    // the source at the mapped position exactly.
+    if (!eventText || !Number.isFinite(mapped) || mapped < 0
+        || exact !== mapped || normalized.slice(mapped, mapped + eventText.length) !== eventText) continue;
+    heardOffset = mapped;
+    heardText = eventText;
+  }
+
+  // No metadata, no boundary reached yet, and an event that could not be
+  // aligned all mean that replaying only a suffix could lose speech.  The
+  // caller deliberately sends the whole part to Google in this case.
+  if (heardOffset < 0 || !heardText) return null;
+
+  let remainderStart = heardOffset + heardText.length;
+  while (remainderStart < normalized.length && normalized[remainderStart] === " ") remainderStart += 1;
+  const remainderText = normalized.slice(remainderStart).trim();
+
+  // Bing's word text normally excludes terminal punctuation.  Punctuation by
+  // itself is not a spoken remainder, so a final mapped word is a reliable
+  // end-of-part cut rather than a request for a punctuation-only retry.
+  if (!remainderText || /^[^\p{L}\p{N}]+$/u.test(remainderText)) {
+    return { complete: true, sentenceStart: chunk.sentenceStart };
+  }
+
+  return {
+    text: remainderText,
+    sentenceStart: chunk.sentenceStart,
+    highlightSourceText: chunk.text,
+    highlightCharOffset: remainderStart,
+  };
+}
+
 async function speakWithEdgeTTS(text, voiceName, speed, startChunk = 0) {
+  const playbackId = localPlaybackId;
+  const isCurrentPlayback = () => !isStopped && localPlaybackId === playbackId;
   const voice  = voiceName || "en-GB-SoniaNeural";
-  const chunks = buildEngineChunks(text, "edge"); // single source shared with read-from-here (issue #15)
+  const chunks = buildEngineChunks(text, "edge");
   const startAt = clampStartIndex(startChunk, chunks.length);
   let provider = null;
+  let bingHeard = false;
+  let prefetch = null;
+
+  // A new play message invalidates any previous Edge loop.  The message
+  // router increments localPlaybackId before calling this function; cleaning
+  // up here also covers a direct caller and prevents an old socket or live
+  // element from publishing into the new playback.
+  for (const stream of [...activeEdgeStreams]) {
+    try { stream.cancel(); } catch (_) {}
+  }
+  if (activeAudioCleanup) {
+    try { activeAudioCleanup(); } catch (_) {}
+  }
+  if (currentAudio) {
+    try { currentAudio.pause(); } catch (_) {}
+    currentAudio = null;
+  }
+
+  const cancelPrefetch = () => {
+    if (!prefetch) return;
+    try { prefetch.stream.cancel(); } catch (_) {}
+    prefetch = null;
+  };
+  const startPrefetch = (index) => {
+    if (!isCurrentPlayback() || index >= chunks.length || prefetch || provider !== "bing") return;
+    let source;
+    try {
+      source = edgeTTSChunkViaBing(voice, chunks[index].text, 1, edgeMseSupported());
+    } catch (error) {
+      // Do not report or retry a prefetch failure while the current part is
+      // audible.  Handover observes this stored error and applies the normal
+      // later-Bing-loss policy once the current part actually ends.
+      const failedDone = Promise.reject(error);
+      failedDone.catch(() => {});
+      const failedSource = {
+        done: failedDone,
+        completed: true,
+        result: null,
+        cancel() {},
+        onChunk() { return () => {}; },
+        wordEvents: [],
+      };
+      prefetch = { index, source: failedSource, stream: failedSource };
+      return;
+    }
+    const stream = edgeStreamFromSource(source);
+    const entry = { index, source, stream };
+    prefetch = entry;
+    // Observe speculative failures so they cannot become unhandled rejections
+    // or interrupt the part currently playing. The same source is consumed
+    // once at handover; playEdgeStream applies the normal later-Bing policy.
+    Promise.resolve(stream.done).catch(() => {});
+  };
+  const reportBingPlaying = (i, _chunk) => {
+    if (!isCurrentPlayback()) return;
+    provider = "bing";
+    bingHeard = true;
+    reportState("playing", `Playing… ${i + 1}/${chunks.length}`, {
+      chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "bing",
+    });
+    startPrefetch(i + 1);
+  };
+  const playGoogle = async (chunk, i) => {
+    cancelPrefetch();
+    if (!isCurrentPlayback()) return { stale: true };
+    startKeepAlive();
+    const blob = await edgeTTSChunkViaGoogle(voice, chunk.text);
+    if (!isCurrentPlayback()) return { stale: true };
+    // A pause may arrive while Google is fetching. Do not start (or report)
+    // the clip until the user resumes the still-current playback.
+    while (isPaused && isCurrentPlayback()) await sleep(100);
+    if (!isCurrentPlayback()) return { stale: true };
+    provider = "google";
+    reportState("playing", `Playing… ${i + 1}/${chunks.length} (backup voice)`, {
+      chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "google",
+    });
+    await playAudioBlob(blob, playbackSpeed, makeHighlightTracker("edge", chunk, null));
+    while (isPaused && isCurrentPlayback()) await sleep(100);
+    return {};
+  };
+
+  const reportBingStatus = (i, status) => {
+    if (!isCurrentPlayback()) return;
+    reportState("playing", status === "buffering"
+      ? `Buffering… ${i + 1}/${chunks.length}` : `Playing… ${i + 1}/${chunks.length}`, {
+      chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "bing",
+    });
+  };
+  const reportBingStopped = (i) => {
+    if (!isCurrentPlayback()) return;
+    reportState("stopped", "Edge TTS connection lost. Press play to retry.", {
+      chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "bing",
+    });
+  };
+  const reportGoogleStopped = (i) => {
+    if (!isCurrentPlayback()) return;
+    reportState("stopped", "Google TTS connection lost. Press play to retry.", {
+      chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "google",
+    });
+  };
+  const streamWordEvents = (source, stream, result = null) => {
+    if (Array.isArray(stream?.wordEvents) && stream.wordEvents.length > 0) return stream.wordEvents;
+    if (Array.isArray(source?.wordEvents)) return source.wordEvents;
+    if (Array.isArray(result?.wordEvents)) return result.wordEvents;
+    return stream?.wordEvents || [];
+  };
 
   for (let i = startAt; i < chunks.length; i++) {
-    if (isStopped) return;
-    while (isPaused && !isStopped) { await sleep(100); }
-    if (isStopped) return;
+    if (!isCurrentPlayback()) { cancelPrefetch(); return; }
+    while (isPaused && isCurrentPlayback()) { await sleep(100); }
+    if (!isCurrentPlayback()) { cancelPrefetch(); return; }
 
     reportState("playing", `Fetching audio… ${i + 1}/${chunks.length}`, {
       chunk: i + 1, totalChunks: chunks.length, engine: "edge",
@@ -736,42 +1379,99 @@ async function speakWithEdgeTTS(text, voiceName, speed, startChunk = 0) {
     startKeepAlive();
     reportHighlight("edge", chunks[i], 0, 0);
 
+    if (provider === "google") {
+      try { await playGoogle(chunks[i], i); }
+      catch (_) { reportGoogleStopped(i); return; }
+      continue;
+    }
+
+    let source;
+    let stream;
+    let sourceEntry = null;
+    if (prefetch && prefetch.index === i) {
+      sourceEntry = prefetch;
+      prefetch = null;
+      // A completed entry carries its final Blob and playEdgeStream detects
+      // that through the source's `completed` hook. A live entry is attached
+      // to the same stream object, including every chunk already received.
+      // Both paths therefore share the exact playback/start/stall lifecycle.
+      source = sourceEntry.source;
+      stream = sourceEntry.stream;
+    } else {
+      try { source = edgeTTSChunkViaBing(voice, chunks[i].text, 1, edgeMseSupported()); }
+      catch (error) { source = Promise.reject(error); }
+      stream = edgeStreamFromSource(source);
+    }
+    if (!stream) stream = edgeStreamFromSource(source);
+
     try {
-      // Try Bing WebSocket first (best quality, word-boundary metadata)
-      if (provider === "google") throw new Error("Continue with Google TTS");
-      const { blob, wordEvents } = await edgeTTSChunkViaBing(voice, chunks[i].text, 1);
-      if (isStopped) return;
-      provider = "bing";
-      reportState("playing", `Playing… ${i + 1}/${chunks.length}`, {
-        chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "bing",
-      });
-      await playAudioBlob(blob, playbackSpeed, makeHighlightTracker("edge", chunks[i], wordEvents));
-      while (isPaused && !isStopped) { await sleep(100); }
+      const tracker = makeHighlightTracker("edge", chunks[i], streamWordEvents(source, stream));
+      const result = await playEdgeStream(source, playbackSpeed, tracker,
+        () => reportBingPlaying(i, chunks[i]),
+        (status) => reportBingStatus(i, status));
+      if (!isCurrentPlayback()) { try { stream.cancel(); } catch (_) {} return; }
+      if (result?.cancelled) return;
+
+      if (result?.stalled) {
+        const recoveryChunk = chunkAfterEdgeStall(chunks[i],
+          streamWordEvents(source, stream, result), result.lastTime);
+        if (recoveryChunk && recoveryChunk.complete) {
+          // The last reliably mapped word already reaches the actual end of
+          // the part.  Do not replay a punctuation-only suffix or invoke a
+          // provider switch; the next original part is safe to advance to.
+          continue;
+        }
+        if (recoveryChunk) {
+          if (isCurrentPlayback()) {
+            reportState("playing", `Fetching audio… ${i + 1}/${chunks.length}`, {
+              chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "bing",
+            });
+            startKeepAlive();
+          }
+          try {
+            const retry = edgeTTSChunkViaBing(voice, recoveryChunk.text, 1, edgeMseSupported());
+            const retryStream = edgeStreamFromSource(retry);
+            const retryResult = await playEdgeStream(retry, playbackSpeed,
+              makeHighlightTracker("edge", recoveryChunk, streamWordEvents(retry, retryStream)),
+              () => reportBingPlaying(i, recoveryChunk),
+              (status) => reportBingStatus(i, status));
+            if (!isCurrentPlayback()) { try { retryStream.cancel(); } catch (_) {} return; }
+            // A second stall intentionally drains whatever was received and
+            // advances.  There is no recursive retry and no replay from the
+            // beginning of the part.
+            if (retryResult?.cancelled) return;
+          } catch (_) {
+            provider = null;
+            cancelPrefetch();
+            try { await playGoogle(recoveryChunk, i); }
+            catch (_) { reportGoogleStopped(i); return; }
+          }
+        } else {
+          // No mapped boundary is unsafe even for a one-word part: silently
+          // advancing would lose the only word.  Replay the full part on
+          // Google, then keep Google sticky for subsequent parts.
+          provider = null;
+          cancelPrefetch();
+          try { await playGoogle(chunks[i], i); }
+          catch (_) { reportGoogleStopped(i); return; }
+        }
+      }
     } catch (bingErr) {
-      if (provider === "bing") {
-        reportState("stopped", "Edge TTS connection lost. Press play to retry.");
+      if (!isCurrentPlayback()) { cancelPrefetch(); return; }
+      if (bingHeard || provider === "bing") {
+        cancelPrefetch();
+        reportBingStopped(i);
         return;
       }
-      try {
-        // Fallback: Google Translate TTS (free, no auth) — no word metadata,
-        // so highlighting falls back to proportional estimation. Said out
-        // loud in the status: the listener is on a different voice.
-        startKeepAlive();
-        const blob = await edgeTTSChunkViaGoogle(voice, chunks[i].text);
-        if (isStopped) return;
-        provider = "google";
-        reportState("playing", `Playing… ${i + 1}/${chunks.length} (backup voice)`, {
-          chunk: i + 1, totalChunks: chunks.length, engine: "edge", provider: "google",
-        });
-        await playAudioBlob(blob, playbackSpeed, makeHighlightTracker("edge", chunks[i], null));
-        while (isPaused && !isStopped) { await sleep(100); }
-      } catch (googleErr) {
+      cancelPrefetch();
+      try { await playGoogle(chunks[i], i); }
+      catch (googleErr) {
         if (provider === "google") {
-          reportState("stopped", "Google TTS connection lost. Press play to retry.");
+          reportGoogleStopped(i);
           return;
         }
         // Last resort: Browser Local TTS
-        if (!isStopped) {
+        if (isCurrentPlayback()) {
           reportState("playing", "Network TTS unavailable, using Browser TTS…", {
             chunk: i + 1,
             totalChunks: chunks.length,
@@ -782,12 +1482,14 @@ async function speakWithEdgeTTS(text, voiceName, speed, startChunk = 0) {
             null, playbackSpeed, 0, chunks[i].sentenceStart
           );
         }
+        cancelPrefetch();
         return;
       }
     }
   }
 
-  if (!isStopped) {
+  cancelPrefetch();
+  if (isCurrentPlayback()) {
     reportState("stopped", "Finished ✓");
   }
 }
