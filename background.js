@@ -104,6 +104,23 @@ async function closeOffscreenDocument() {
   }
 }
 
+// Chrome closes the AUDIO_PLAYBACK offscreen document 30 s after it goes
+// inaudible, so a pause longer than that leaves nothing to resume into: the
+// old "resume" message had no receiver and the popup sat on "Paused" with the
+// controls claiming playback (real-browser test, 2026-11-29). Keep the last
+// play payload in session storage so resume can restart the chunk that was
+// playing. Session storage is extension-only and cleared with the browser.
+
+async function saveLastPlayPayload(payload) {
+  await chrome.storage.session.set({ lastPlayPayload: payload || null }).catch(() => {});
+}
+
+async function loadLastPlayPayload() {
+  const stored = await chrome.storage.session.get("lastPlayPayload").catch(() => ({}));
+  const payload = stored.lastPlayPayload;
+  return payload && typeof payload.text === "string" && payload.text ? payload : null;
+}
+
 // ─── Listening Queue (issue #3) ────────────────────────────────────────────────
 
 async function loadQueue() {
@@ -361,6 +378,9 @@ async function playQueueItem(itemId) {
   }
 
   const payload = await queuePlayPayload(item);
+  // Queue playback bypasses startPlayback(); remember the payload here too so
+  // a long-paused queue item resumes itself, not whatever page played last.
+  await saveLastPlayPayload(payload);
   await setQueueCurrent(item.id);
   await saveActiveTabId(null); // queue playback is not tied to a page's player
   await saveState({
@@ -406,6 +426,7 @@ async function startPlayback(payload) {
     await saveActiveTabId(payload.tabId);
   }
   await saveState({ state: "playing", statusText: "Starting…", engine: payload?.engine || "edge" });
+  await saveLastPlayPayload(payload);
   await ensureOffscreenDocument();
   chrome.runtime.sendMessage({
     target: "offscreen",
@@ -423,6 +444,32 @@ async function pausePlayback() {
 }
 
 async function resumePlayback() {
+  // Chrome tears the offscreen document down 30 s after audio stops, so after
+  // a long pause there is nothing to resume into. Restart the chunk that was
+  // playing in a fresh document instead of messaging one that is gone.
+  if (!(await hasOffscreenDocument())) {
+    const payload = await loadLastPlayPayload();
+    if (!payload) {
+      await saveState({ state: "stopped", statusText: "", chunk: 0, totalChunks: 0 });
+      await notifyContentScript(_activeTabId, { state: "stopped" });
+      return;
+    }
+    // Mid-chunk pause resumes at the chunk that was playing; if the document
+    // never reported a chunk, keep the start the payload already had (a queue
+    // item saved at "part 6" still resumes there).
+    const startChunk = _state.chunk > 0
+      ? resumeIndexFromReportedChunk(_state.chunk)
+      : (Number(payload.startChunk) || 0);
+    await saveState({ state: "playing", statusText: "Resuming…" });
+    await ensureOffscreenDocument();
+    chrome.runtime.sendMessage({
+      target: "offscreen",
+      type:   "play",
+      payload: { ...payload, startChunk },
+    }).catch(() => {});
+    await notifyContentScript(_activeTabId, { state: "playing", chunk: _state.chunk, totalChunks: _state.totalChunks });
+    return;
+  }
   await saveState({ state: "playing", statusText: _state.statusText });
   chrome.runtime.sendMessage({ target: "offscreen", type: "resume" }).catch(() => {});
   await notifyContentScript(_activeTabId, { state: "playing", chunk: _state.chunk, totalChunks: _state.totalChunks });
@@ -467,8 +514,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // ── Get current state ────────────────────────────────────────────────
       case "getState": {
         const st = await loadState();
-        // If state says active but no offscreen exists, it's stale
-        if (st.state !== "stopped" && !(await hasOffscreenDocument())) {
+        // State says playing but no offscreen document exists: stale. A
+        // PAUSED player keeps its state when the document is gone (Chrome
+        // closes it 30 s after the audio stops) so Play can resume it.
+        if (st.state === "playing" && !(await hasOffscreenDocument())) {
           await saveState({ state: "stopped", statusText: "", chunk: 0, totalChunks: 0 });
         }
         sendResponse({ ok: true, payload: await loadState() });
@@ -703,8 +752,10 @@ async function pagePlayPayload(tab, data, startChunk) {
 // the current page's article (from the top, or the given chunk).
 async function handlePlayPauseCommand() {
   const st = await loadState();
-  // If state says active but no offscreen exists, it's stale → stopped.
-  if (st.state !== "stopped" && !(await hasOffscreenDocument())) {
+  // State says playing but no offscreen document exists: stale. A PAUSED
+  // player is allowed to have no document (Chrome closes it 30 s after the
+  // audio stops); resumePlayback() restarts it at the chunk that played.
+  if (st.state === "playing" && !(await hasOffscreenDocument())) {
     await saveState({ state: "stopped", statusText: "", chunk: 0, totalChunks: 0 });
     st.state = "stopped";
   }

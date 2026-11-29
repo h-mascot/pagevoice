@@ -221,6 +221,17 @@ pagevoice/
 - Try a different voice
 - For local TTS, ensure your OS has voices installed
 
+### Paused for a while, then play did nothing
+- Chrome closes the audio document 30 seconds after sound stops, and resume
+  used to message a document that was already gone. Fixed in v2.2.5: play
+  resumes from the part that was playing. On an older version, press **Stop**
+  and then **Play**.
+
+### Stuck on "Fetching audio…" on a very slow connection
+- Fixed in v2.2.5: the audio document is kept alive while a chunk is fetched.
+  If a fetch takes more than 20 seconds you may hear a very quiet low tone
+  until the audio arrives.
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Feel free to modify and distribute!
