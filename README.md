@@ -18,8 +18,8 @@ self-hosted **Kokoro**.
   being read
 - 📄 **PDF Import** — read local PDFs aloud (up to 50 MB) via button or
   drag-and-drop, with clear errors for encrypted, scanned, or oversized files
-- ⌨️ **Keyboard Shortcuts** — play/pause, stop, and save-to-queue without
-  opening the popup
+- ⌨️ **Keyboard Shortcuts** — play/pause, stop, save-to-queue, and
+  read-from-here without opening the popup
 - 🎯 **Read From Here** — right-click any paragraph (or select text) to start
   listening at that point
 - 🖥️ **Kokoro Local Voice** — free self-hosted TTS with one-click detection
@@ -153,8 +153,8 @@ voices (with your own key), and the voice list your Kokoro server reports.
 - **Permissions:** storage, activeTab, scripting, offscreen, tabs, contextMenus,
   declarativeNetRequestWithHostAccess (one rule: the Edge `User-Agent` on
   PageVoice's own requests to Microsoft's speech endpoint)
-- **Keyboard commands:** play-pause, stop, save-to-queue (see `commands` in
-  manifest.json)
+- **Keyboard commands:** play-pause, stop, save-to-queue, read-from-here (see
+  `commands` in manifest.json)
 - **Host permissions:** the TTS engine endpoints (ElevenLabs, OpenAI,
   Google Translate and Bing Speech for Edge TTS) plus
   `127.0.0.1:8881` for optional Kokoro — text only ever goes to the engine
@@ -188,6 +188,7 @@ pagevoice/
 ├── vendor/pdfjs/       # Vendored pdf.js 3.11.174 (pinned, no remote code)
 ├── kokoro_server.py    # Optional self-hosted Kokoro TTS server (127.0.0.1:8881)
 ├── scripts/            # CI gate runner, fixtures, store-zip packager
+├── rules/              # declarativeNetRequest rule (Edge User-Agent)
 ├── icon-*.png          # Toolbar + store icons
 ├── README.md           # This file
 ├── CHANGELOG.md        # Release notes
