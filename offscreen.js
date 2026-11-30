@@ -885,6 +885,12 @@ function edgeTTSChunkViaBing(voiceName, text, speedRate, live = false) {
       finish(null, new Error("Edge TTS: no audio received"));
       return;
     }
+    // A close that arrives before turn.end ends the turn early, so whatever
+    // arrived is a partial part.  An abnormal close fires onerror first and
+    // already went through closeAfterStall; a clean server close fires only
+    // onclose, so mark it here.  Without this the partial audio played to its
+    // end and the loop advanced, silently dropping the unheard words.
+    if (!turnDone && !cancelled && audioChunks.length > 0) stalled = true;
     finish({ blob: mergeBlob(), wordEvents, chunks: audioChunks, stalled, cancelled });
   };
   ws.onerror = () => {

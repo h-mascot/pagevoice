@@ -1,5 +1,25 @@
 # Changelog
 
+## v2.2.8 — 2026-11-30
+
+Fixes issue #35. If Bing's Edge TTS connection closed cleanly before it
+signalled the end of a part, PageVoice played whatever audio had arrived
+and then moved on to the next part as if the part were complete, so the
+rest of that part was never spoken — with no error shown. An abnormal
+disconnect was already handled as a stall; a clean close was not. A close
+before the end of a part is now treated as a stall: the words not yet
+spoken are requested again from Bing (or spoken by the Google backup voice
+when no reliable cut exists). Normal completions are unchanged.
+316 tests, all green at baseline speed; the two new regression tests fail
+on the v2.2.7 sources.
+
+### Fixed
+
+- **A connection closed before the end of a part no longer drops words.**
+  `ws.onclose` before `turn.end` (after audio has started) now marks the
+  part as stalled so the existing stall recovery runs, on both the
+  streaming (MediaSource) and the whole-file paths (issue #35).
+
 ## v2.2.7 — 2026-11-29
 
 Fixes issue #33. On a cold Bing Edge TTS stream the first audible word

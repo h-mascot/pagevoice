@@ -845,6 +845,96 @@ test("Edge TTS re-requests only the unmapped remainder after a Bing stall", asyn
   assert.equal(h.statePayloads().at(-1).statusText, "Finished ✓");
 });
 
+test("Edge TTS re-requests the unheard remainder when Bing closes the socket before turn.end", async () => {
+  // A clean server close fires only onclose (no onerror, no watchdog), so
+  // nothing marked the part as stalled: the partial audio played to its end
+  // and the loop advanced, silently dropping the rest of the part.
+  const h = makeIssue33Runtime();
+  h.context.buildEngineChunks = () => [{ text: "First second third.", sentenceStart: 4 }];
+  const requests = [];
+  const originalBing = h.context.edgeTTSChunkViaBing;
+  h.context.edgeTTSChunkViaBing = (voice, text, speed, live) => {
+    requests.push({ text, live });
+    return originalBing(voice, text, speed, live);
+  };
+  let googleCalls = 0;
+  h.context.edgeTTSChunkViaGoogle = async () => { googleCalls++; return {}; };
+  const playback = h.context.speakWithEdgeTTS("First second third.", "voice", 1);
+  await h.flush();
+  const first = h.sockets[0];
+  first.open();
+  first.message(metadataFrame([
+    { offset: 0, text: "First" },
+    { offset: 110_000_000, duration: 20_000_000, text: "second" },
+  ]));
+  first.message(audioFrame([1, 2]));
+  await h.flush();
+  const firstAudio = h.realAudios()[0];
+  assert.equal(firstAudio.playCount, 1);
+  first.close();
+  await h.flush();
+  assert.equal(h.mediaSources[0].endCount, 1, "the partial stream is drained");
+  firstAudio.emit("ended");
+  await h.flush(10);
+  assert.equal(requests.length, 2, "the unheard remainder is requested once");
+  assert.equal(requests[1].text, "second third.");
+  assert.equal(h.sockets.length, 2);
+  assert.equal(googleCalls, 0, "a close after audio started does not fall back");
+
+  const remainder = h.sockets[1];
+  remainder.open();
+  remainder.message(audioFrame([7, 8]));
+  remainder.message(turnEndFrame());
+  await h.flush();
+  const remainderAudio = h.realAudios()[1];
+  assert.equal(remainderAudio.playCount, 1);
+  remainderAudio.emit("ended");
+  await playback;
+  assert.equal(requests.length, 2);
+  assert.equal(googleCalls, 0);
+  assert.equal(h.statePayloads().at(-1).statusText, "Finished ✓");
+});
+
+test("Edge TTS whole-file path: a close before turn.end is a stall, a close after turn.end is not", async () => {
+  // Without MediaSource the stream finishes on close, after turn.end has
+  // already arrived.  Only a close that beats turn.end is a partial part.
+  const stalledRun = makeIssue33Runtime({ mediaSource: false });
+  stalledRun.context.buildEngineChunks = () => [{ text: "First second.", sentenceStart: 0 }];
+  let googleCalls = 0;
+  const googleTexts = [];
+  stalledRun.context.edgeTTSChunkViaGoogle = async (_voice, text) => { googleCalls++; googleTexts.push(text); return {}; };
+  stalledRun.context.playAudioBlob = async () => {};
+  const stalledPlayback = stalledRun.context.speakWithEdgeTTS("First second.", "voice", 1);
+  await stalledRun.flush();
+  const partial = stalledRun.sockets[0];
+  partial.open();
+  partial.message(metadataFrame([{ offset: 0, text: "First" }]));
+  partial.message(audioFrame([1, 2]));
+  await stalledRun.flush();
+  partial.close();
+  await stalledPlayback;
+  assert.deepEqual(googleTexts, ["First second."],
+    "no word boundary was reached at media time 0, so the whole part goes to Google instead of being skipped");
+
+  const completeRun = makeIssue33Runtime({ mediaSource: false });
+  completeRun.context.buildEngineChunks = () => [{ text: "First second.", sentenceStart: 0 }];
+  let completeGoogle = 0;
+  completeRun.context.edgeTTSChunkViaGoogle = async () => { completeGoogle++; return {}; };
+  completeRun.context.playAudioBlob = async () => {};
+  const completePlayback = completeRun.context.speakWithEdgeTTS("First second.", "voice", 1);
+  await completeRun.flush();
+  const whole = completeRun.sockets[0];
+  whole.open();
+  whole.message(audioFrame([1, 2]));
+  whole.message(turnEndFrame());
+  await completeRun.flush();
+  whole.close();
+  await completePlayback;
+  assert.equal(completeRun.sockets.length, 1, "a normal completion is neither retried nor replayed");
+  assert.equal(completeGoogle, 0);
+  assert.equal(completeRun.statePayloads().at(-1).statusText, "Finished ✓");
+});
+
 test("Edge TTS switches to Google after 15 seconds with no first Bing audio", async () => {
   const h = makeIssue33Runtime();
   h.context.buildEngineChunks = () => [
