@@ -173,6 +173,11 @@ in shipped code, so this list cannot drift behind the manifest silently.
       runtime files only (no tests, docs or dev tooling). After any release
       newer than the one named here, rebuild and update this draft first; a
       zip that predates a fix re-submits the defect.
+- [ ] Or download the same build: the `v2.2.8` GitHub release asset
+      (`pagevoice-2.2.8.zip` under Releases) — byte-identical to the local
+      build of this version (`shasum -a 256` starts `5e21ffe7` and ends
+      `b560`). Prefer the local build when the two differ; that means the
+      draft is behind the manifest.
 
 ## Post-submission checklist
 
