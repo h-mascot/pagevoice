@@ -34,7 +34,8 @@ bash scripts/ctrl-gate-runner.sh   # syntax checks + unit tests; this IS CI (.gi
   faked as in-memory stores and drives the real message routers.
 - **Repo guards:** `manifest.test.js` (every host permission needs a live
   caller) and `scripts/check-store-listing.test.js` (the store-listing draft
-  must name the manifest's version).
+  must name the manifest's version and justify every permission and host in
+  it).
 
 ## What not to test
 
@@ -68,6 +69,8 @@ bash scripts/ctrl-gate-runner.sh   # syntax checks + unit tests; this IS CI (.gi
    (`scripts/package-zip.sh` → `scripts/verify-zip-contents.js`) and
    `docs/store-listing.md` (`scripts/check-store-listing.js`). Bump the
    version in the manifest, `CHANGELOG.md` and the store listing together.
+   A permission or host change lands in the manifest and the store listing
+   together, too: the dashboard wants a justification for each.
 7. **Glob, never hardcode, file lists in scripts.** A new `lib/pv-*.js` module
    must never skip the gate or the zip by omission.
 
