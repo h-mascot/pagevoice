@@ -107,9 +107,15 @@ to match `PRIVACY.md` exactly. Re-check every line if the manifest changes.
 ## Permission justifications (Privacy practices → each permission)
 
 One entry per permission, written for the justification box the dashboard
-shows next to it. Every host below is one the shipped code contacts; a test
-(`manifest.test.js`) fails the build when a host permission has no reference
-in shipped code, so this list cannot drift behind the manifest silently.
+shows next to it. Two tests keep this list and `manifest.json` in step:
+
+- `scripts/check-store-listing.js` — run first by `scripts/package-zip.sh`,
+  and against the real files in `npm test` — fails while any permission or
+  host in the manifest has no bold entry below, so a new permission ships
+  with its justification or not at all.
+- `manifest.test.js` — fails `npm test` while a host permission has no
+  reference in the shipped code, so an entry here never justifies a host the
+  extension no longer contacts.
 
 - **`storage`** — Remembers settings (engine, voice, speed, highlighting),
   the listening queue and the text being read so playback survives the popup
