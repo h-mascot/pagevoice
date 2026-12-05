@@ -1602,7 +1602,11 @@ async function speakWithElevenLabs(text, voice, speed, apiKey, startChunk = 0) {
           },
           body: JSON.stringify({
             text:           chunks[i].text,
-            model_id:       "eleven_monolingual_v1",
+            // eleven_monolingual_v1 was removed on 2026-07-09 (ElevenLabs
+            // changelog, 2026-06-08); eleven_multilingual_v2 is the replacement
+            // the provider names and uses in its own API reference. Chunks
+            // stay at 2500 chars (lib/pv-shortcuts.js), inside its input limit.
+            model_id:       "eleven_multilingual_v2",
             voice_settings: { stability: 0.5, similarity_boost: 0.75 },
           }),
         }
