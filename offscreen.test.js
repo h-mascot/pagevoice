@@ -1446,3 +1446,68 @@ test("Edge TTS stop cancels an in-flight prefetched socket", async () => {
   assert.equal(second.closed, true);
   await playback;
 });
+
+// ─── Bring-your-own-key cloud engines: the request the code REALLY sends ────
+
+// ElevenLabs removed `eleven_monolingual_v1` (and `eleven_multilingual_v1`) on
+// 2026-07-09 — announced 2026-06-08, elevenlabs.io/docs/changelog/2026/6/8 —
+// and v2.2.0–v2.2.8 still sent that model id on every request, under a green
+// suite: nothing exercised the body. A dead request body is invisible to a
+// unit suite unless a test reads the wire, so this drives the real
+// speakWithElevenLabs through a recording fetch and reads what it sent.
+test("ElevenLabs TTS sends a current model id with the provider's documented request shape", async () => {
+  const states = [];
+  const requests = [];
+  const context = {
+    window: {}, document: {},
+    chrome: { runtime: {
+      onMessage: { addListener() {} },
+      sendMessage: async (message) => { states.push(message); return {}; },
+    } },
+    buildEngineChunks: () => [{ text: "Hello there.", sentenceStart: 0 }],
+    clampStartIndex: (index) => index,
+    splitIntoSentences,
+    fetch: async (url, options) => {
+      requests.push({ url, options });
+      return {
+        ok: false, status: 401, statusText: "Unauthorized",
+        // The body the provider returns to an unauthenticated call
+        // (read live on 2026-12-05).
+        text: async () => JSON.stringify({
+          detail: {
+            type: "authentication_error", code: "unauthorized",
+            message: "Neither authorization header nor xi-api-key received, please provide one.",
+            status: "needs_authorization",
+          },
+        }),
+      };
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(OFFSCREEN_SOURCE, context);
+  context.startKeepAlive = () => {};
+  context.makeHighlightTracker = () => () => {};
+
+  await context.speakWithElevenLabs("Hello there.", "", 1, " sk-test-key ");
+
+  assert.equal(requests.length, 1, "one request per chunk");
+  const { url, options } = requests[0];
+  assert.equal(url, "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
+    "the default voice (Rachel) rides the path");
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers["xi-api-key"], "sk-test-key", "the trimmed key rides the xi-api-key header");
+  assert.equal(options.headers["Content-Type"], "application/json");
+  assert.equal(options.headers["Accept"], "audio/mpeg");
+  const body = JSON.parse(options.body);
+  assert.equal(body.model_id, "eleven_multilingual_v2",
+    "a model the provider still serves: eleven_monolingual_v1 was removed on 2026-07-09");
+  assert.equal(body.text, "Hello there.");
+  assert.deepEqual(body.voice_settings, { stability: 0.5, similarity_boost: 0.75 });
+  // A BYO-key engine has no silent fallback: the provider's error must reach
+  // the status line unchanged.
+  assert.ok(states.some((message) => message.type === "stateUpdate"
+    && message.payload.state === "stopped"
+    && /ElevenLabs error: ElevenLabs API 401: needs_authorization: Neither authorization header/.test(
+      message.payload.statusText)),
+  states.filter((m) => m.type === "stateUpdate").map((m) => m.payload.statusText).join(" | "));
+});

@@ -25,8 +25,11 @@ Chrome extension (Manifest V3) that reads web articles aloud using multiple TTS 
 
 ## TTS Engines
 1. **Edge TTS** (default) — Free, WebSocket to `speech.platform.bing.com`; the handshake needs a v2 `Sec-MS-GEC` token and an Edge `User-Agent` (set by one static DNR rule). Falls back to Google Translate TTS when it fails.
-2. **OpenAI TTS** — `tts-1` model, requires API key
-3. **ElevenLabs** — requires API key (default key embedded as fallback)
+2. **OpenAI TTS** — `tts-1` model, requires API key. OpenAI has deprecated this
+   model with a shutdown date of 2027-01-06; its stated replacement is the
+   Realtime API (`gpt-realtime-2.1-mini`), which this extension does not use yet.
+3. **ElevenLabs** — requires API key (no key is bundled); `eleven_multilingual_v2`
+   model (the earlier `eleven_monolingual_v1` was removed by ElevenLabs on 2026-07-09)
 4. **Browser Local** — `speechSynthesis` API, free, works offline
 
 ## Key Issues

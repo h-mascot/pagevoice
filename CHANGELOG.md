@@ -1,5 +1,36 @@
 # Changelog
 
+## v2.2.9 — 2026-12-05
+
+Fixes issue #42. With an ElevenLabs API key entered, PageVoice asked
+ElevenLabs for a speech model ElevenLabs had already retired: the request
+named `eleven_monolingual_v1`, which ElevenLabs says it removed on
+2026-07-09. Every 2.2 release so far sent that model id, and no test read
+the request, so the suite stayed green. PageVoice now asks for
+`eleven_multilingual_v2`, the replacement ElevenLabs names in the same
+notice. Nothing else about the engine changes: same voices, same route and
+key header, same 2,500-character chunks (the replacement accepts 10,000).
+This fix was not exercised with a live key — none is available to the build
+rig, and the provider checks the key before the model, so the retired-model
+failure is taken from ElevenLabs' notice rather than reproduced. A
+regression test now drives the real ElevenLabs code and reads the request
+it sends (it fails on the v2.2.8 sources); a live play with a key is part
+of this release's verification round.
+331 tests, all green at baseline speed.
+
+### Fixed
+
+- **ElevenLabs requests a model ElevenLabs still serves.** The request body
+  carries `model_id: "eleven_multilingual_v2"` instead of the retired
+  `eleven_monolingual_v1` (issue #42).
+
+### Known issue
+
+- **OpenAI TTS stops working on 2027-01-06.** OpenAI has deprecated `tts-1`
+  (the model this extension sends) with that shutdown date. Until then the
+  OpenAI engine behaves as before. What replaces it is an open decision
+  (issue #43).
+
 ## v2.2.8 — 2026-11-30
 
 Fixes issue #35. If Bing's Edge TTS connection closed cleanly before it
