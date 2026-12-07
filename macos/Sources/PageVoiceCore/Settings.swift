@@ -1,0 +1,82 @@
+import Foundation
+
+public enum EngineID: String, CaseIterable, Codable, Sendable {
+    case edge
+    case system
+    case kokoro
+
+    public var displayName: String {
+        switch self {
+        case .edge: return "Edge TTS"
+        case .system: return "macOS voice"
+        case .kokoro: return "Kokoro"
+        }
+    }
+}
+
+public final class AppSettings {
+    public static let speedRange: ClosedRange<Double> = 0.5...3.0
+    public static let speedStep = 0.25
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public var engine: EngineID {
+        get { defaults.string(forKey: "engine").flatMap(EngineID.init(rawValue:)) ?? .edge }
+        set { defaults.set(newValue.rawValue, forKey: "engine") }
+    }
+
+    public var speed: Double {
+        get { defaults.object(forKey: "speed") == nil ? 1.0 : Self.normalizedSpeed(defaults.double(forKey: "speed")) }
+        set { defaults.set(Self.normalizedSpeed(newValue), forKey: "speed") }
+    }
+
+    public static func normalizedSpeed(_ value: Double) -> Double {
+        let snapped = (value / speedStep).rounded() * speedStep
+        return min(speedRange.upperBound, max(speedRange.lowerBound, snapped))
+    }
+
+    public static func speedLabel(_ value: Double) -> String {
+        var text = String(format: "%.2f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text + "×"
+    }
+
+    public func voice(for engine: EngineID) -> String? {
+        defaults.string(forKey: "voice.\(engine.rawValue)") ?? Self.defaultVoice(for: engine)
+    }
+
+    public func setVoice(_ voice: String?, for engine: EngineID) {
+        defaults.set(voice, forKey: "voice.\(engine.rawValue)")
+    }
+
+    public static func defaultVoice(for engine: EngineID) -> String? {
+        switch engine {
+        case .edge: return "en-GB-SoniaNeural"
+        case .kokoro: return KokoroAPI.defaultVoice
+        case .system: return nil
+        }
+    }
+
+    public var readSelectionHotkey: Hotkey {
+        get { hotkey(forKey: "hotkey.readSelection") ?? .defaultReadSelection }
+        set { setHotkey(newValue, forKey: "hotkey.readSelection") }
+    }
+
+    public var readRegionHotkey: Hotkey {
+        get { hotkey(forKey: "hotkey.readRegion") ?? .defaultReadRegion }
+        set { setHotkey(newValue, forKey: "hotkey.readRegion") }
+    }
+
+    private func hotkey(forKey key: String) -> Hotkey? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Hotkey.self, from: $0) }
+    }
+
+    private func setHotkey(_ hotkey: Hotkey, forKey key: String) {
+        defaults.set(try? JSONEncoder().encode(hotkey), forKey: key)
+    }
+}

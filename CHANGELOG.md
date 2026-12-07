@@ -1,5 +1,16 @@
 # Changelog
 
+## PageVoice for Mac 0.1.0 — unreleased
+
+First version of the desktop app (Phase 2), in `macos/`. A native Swift
+menu-bar app: `⌥⎋` reads the selection in any app (Accessibility API, with a
+⌘C fallback that restores the clipboard), `⌥⇧O` reads the text in a screen
+region via the system crosshair and on-device Vision OCR, and the menu can
+read the clipboard. Edge TTS, macOS voices and Kokoro; Edge or Kokoro
+failures continue on the macOS voice from the same sentence. A floating
+pill shows the sentence with the current word highlighted. Both shortcuts
+can be rebound. The Chrome extension and its store zip are unchanged.
+
 ## v2.2.9 — 2026-12-05
 
 Fixes issue #42. With an ElevenLabs API key entered, PageVoice asked
