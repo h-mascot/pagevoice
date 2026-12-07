@@ -1,0 +1,18 @@
+name: macOS App
+
+on:
+  push:
+    paths: ["macos/**", ".github/workflows/macos.yml"]
+  pull_request:
+    paths: ["macos/**", ".github/workflows/macos.yml"]
+
+jobs:
+  checks:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+        working-directory: macos
+      - run: swift run PageVoiceChecks
+        working-directory: macos
+      - run: bash macos/scripts/build-app.sh

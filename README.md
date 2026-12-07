@@ -31,6 +31,14 @@ self-hosted **Kokoro**.
 - 💾 **Persistent Settings** — preferences and queue saved across sessions
 - 🌙 **Dark Mode UI**
 
+## PageVoice for Mac
+
+A small menu-bar app that brings PageVoice outside the browser: press `⌥⎋`
+to hear the text selected in any app, or `⌥⇧O` to drag a box around part of
+the screen and hear the text in it (on-device OCR). Edge TTS, macOS voices
+and Kokoro, with a floating mini-player. See [macos/README.md](macos/README.md)
+to build and install it.
+
 ## Installation
 
 ### Method 1: Load Unpacked (Developer Mode)
@@ -194,7 +202,8 @@ pagevoice/
 ├── CHANGELOG.md        # Release notes
 ├── PRIVACY.md          # Privacy policy (linked from store listing)
 ├── LICENSE             # MIT
-└── docs/               # store-listing.md, kokoro-setup.md
+├── docs/               # store-listing.md, kokoro-setup.md
+└── macos/              # PageVoice for Mac (Swift menu-bar app) — see macos/README.md
 ```
 
 ## Troubleshooting

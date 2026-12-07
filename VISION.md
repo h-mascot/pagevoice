@@ -28,8 +28,8 @@ analytics, no telemetry — text goes only to the engine the user picks.
 - [x] Local voice polish: one-click Kokoro setup, auto-detect, clear status
 
 ### Phase 2 — beyond the browser
-- [ ] macOS app: select-to-read hotkey in any app (accessibility API)
-- [ ] macOS app: screenshot-region OCR → read
+- [x] macOS app: select-to-read hotkey in any app (accessibility API)
+- [x] macOS app: screenshot-region OCR → read
 - [ ] Windows port
 
 ### Phase 3 — mobile

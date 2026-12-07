@@ -22,4 +22,11 @@ fi
 echo "[ctrl] Running unit tests"
 npm test
 
+if [ "$(uname -s)" = "Darwin" ] && command -v swift >/dev/null 2>&1; then
+  echo "[ctrl] Running macOS app checks"
+  (cd macos && swift build && swift run PageVoiceChecks)
+else
+  echo "[ctrl] Skipping macOS app checks (needs macOS with Swift)"
+fi
+
 echo "[ctrl] gate passed ✅"
