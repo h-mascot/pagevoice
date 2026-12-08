@@ -1,8 +1,9 @@
 import Foundation
 
 public enum EngineID: String, CaseIterable, Codable, Sendable {
-    case edge
+    // Declaration order is the menu order: the offline default first.
     case system
+    case edge
     case kokoro
 
     public var displayName: String {
