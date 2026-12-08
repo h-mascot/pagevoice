@@ -12,7 +12,7 @@ func argument(_ name: String) -> String? {
 }
 
 if let text = argument("--say") {
-    let engine = EngineID(rawValue: argument("--engine") ?? "edge") ?? .edge
+    let engine = EngineID(rawValue: argument("--engine") ?? AppSettings.defaultEngine.rawValue) ?? AppSettings.defaultEngine
     Task { @MainActor in
         let reader = Reader(players: [.edge: EdgePlayer(), .system: SystemVoicePlayer(), .kokoro: KokoroPlayer()])
         var words = 0

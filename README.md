@@ -35,9 +35,9 @@ self-hosted **Kokoro**.
 
 A small menu-bar app that brings PageVoice outside the browser: press `⌥⎋`
 to hear the text selected in any app, or `⌥⇧O` to drag a box around part of
-the screen and hear the text in it (on-device OCR). Edge TTS, macOS voices
-and Kokoro, with a floating mini-player. See [macos/README.md](macos/README.md)
-to build and install it.
+the screen and hear the text in it (on-device OCR). The built-in macOS voice
+by default, with Edge TTS and Kokoro as options, and a floating mini-player.
+See [macos/README.md](macos/README.md) to build and install it.
 
 ## Installation
 
