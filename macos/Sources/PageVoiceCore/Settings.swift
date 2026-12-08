@@ -15,6 +15,9 @@ public enum EngineID: String, CaseIterable, Codable, Sendable {
 }
 
 public final class AppSettings {
+    // The contract default: the built-in macOS voice, so nothing leaves the Mac until the
+    // user picks an online (Edge) or local-server (Kokoro) engine themselves.
+    public static let defaultEngine: EngineID = .system
     public static let speedRange: ClosedRange<Double> = 0.5...3.0
     public static let speedStep = 0.25
 
@@ -25,7 +28,7 @@ public final class AppSettings {
     }
 
     public var engine: EngineID {
-        get { defaults.string(forKey: "engine").flatMap(EngineID.init(rawValue:)) ?? .edge }
+        get { defaults.string(forKey: "engine").flatMap(EngineID.init(rawValue:)) ?? Self.defaultEngine }
         set { defaults.set(newValue.rawValue, forKey: "engine") }
     }
 

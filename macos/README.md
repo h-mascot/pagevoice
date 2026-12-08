@@ -16,8 +16,8 @@ the app you're in and hides itself when reading ends.
 
 | Engine | Notes |
 |---|---|
-| Edge TTS (default) | Free Microsoft neural voices, online. Same protocol as the Chrome extension. |
-| macOS voice | Built-in system voices, fully offline. Also the fallback: if Edge or Kokoro fails mid-read, reading carries on from the same sentence with this voice and the pill says so. |
+| macOS voice (default) | Built-in system voices, fully offline — nothing leaves the Mac. Also the fallback: if Edge or Kokoro fails mid-read, reading carries on from the same sentence with this voice and the pill says so. |
+| Edge TTS | Free Microsoft neural voices, online — opt-in. Same protocol as the Chrome extension. |
 | Kokoro | Your local Kokoro server at `127.0.0.1:8881` — see [../docs/kokoro-setup.md](../docs/kokoro-setup.md). |
 
 Pick the engine, voice and speed (0.5×–3×) from the menu-bar menu. Speed changes take effect from
@@ -56,8 +56,8 @@ and the two actions can't share one. The defaults deliberately avoid the Chrome 
 
 ## Privacy
 
-Same stance as the extension: no accounts, analytics or telemetry. Text goes only to the engine you
-pick — with the macOS voice nothing leaves the Mac, and OCR always runs on-device.
+Same stance as the extension: no accounts, analytics or telemetry. The default macOS voice keeps
+everything on this Mac; text goes to Microsoft only if you pick Edge TTS, and OCR always runs on-device.
 
 ## Development
 

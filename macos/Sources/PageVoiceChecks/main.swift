@@ -207,7 +207,8 @@ h.check("settings default sensibly and persist across instances") {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     let s = AppSettings(defaults: defaults)
-    h.expectEqual(s.engine, .edge)
+    h.expectEqual(AppSettings.defaultEngine, .system)
+    h.expectEqual(s.engine, .system)
     h.expectEqual(s.speed, 1.0)
     h.expectEqual(s.voice(for: .edge), "en-GB-SoniaNeural")
     h.expectEqual(s.voice(for: .kokoro), "af_heart")
@@ -231,7 +232,7 @@ h.check("speed is clamped to 0.5–3 and snapped to 0.25 steps") {
     s.speed = 0.1; h.expectEqual(s.speed, 0.5)
     s.speed = 1.3; h.expectEqual(s.speed, 1.25)
     defaults.set("garbage", forKey: "engine")
-    h.expectEqual(AppSettings(defaults: defaults).engine, .edge)
+    h.expectEqual(AppSettings(defaults: defaults).engine, .system)
 }
 
 h.check("speed labels drop trailing zeros") {
