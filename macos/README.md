@@ -33,6 +33,17 @@ cp -R macos/dist/PageVoice.app /Applications/
 open /Applications/PageVoice.app
 ```
 
+### From a zip
+
+Unzip it, drag `PageVoice.app` into `/Applications`, and open it once. The build is not
+notarized, so a copy that came through a browser or chat is blocked with
+*"Apple could not verify “PageVoice” is free of malware that may harm your Mac or compromise
+your privacy."* — the app is not damaged; that dialog just has no Open button. Open
+**System Settings → Privacy & Security**, scroll to the blocked-app message and click
+**Open Anyway** (on macOS 14 you can instead right-click the app → **Open**). That is a one-time
+step per copy; a copy you build yourself from source never shows it. Check the zip against the
+published SHA-256 (`shasum -a 256 PageVoice-0.1.0-macos.zip`).
+
 ## Permissions
 
 PageVoice asks the first time you use each feature:
