@@ -1,5 +1,6 @@
 package app.pagevoice
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -127,6 +128,8 @@ class AudioControls(private val context: Context, private val model: AppModel, s
         track.play()
     }
 
+    // Android shows playback controls without asking for the notification permission.
+    @SuppressLint("NotificationPermission")
     private fun show(state: AppState) {
         // The time limit only matters if the app breaks; every sentence renews it.
         if (state.isPlaying || state.currentId in state.loading) wakeLock.acquire(WAKE_LIMIT_MS) else if (wakeLock.isHeld) wakeLock.release()
