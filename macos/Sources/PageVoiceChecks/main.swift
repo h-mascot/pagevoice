@@ -380,4 +380,116 @@ h.check("the dragged-to spot persists, can be cleared, and junk is ignored") {
     h.expectEqual(s.overlayOrigin, nil)
 }
 
+await h.check("reading can start part-way and reports positions in the whole text") {
+    let system = FakePlayer()
+    let reader = Reader(players: [.system: system])
+    var indexes: [Int] = []
+    reader.onUpdate = { indexes.append($0.index) }
+    await reader.read("One. Two. Three.", engine: .system, voice: nil, speed: 1, from: 1)
+    h.expectEqual(system.spoken, ["Two.", "Three."])
+    h.expectEqual(indexes.first, 1)
+    h.expectEqual(reader.state.total, 3)
+    system.spoken = []
+    await reader.read("One. Two.", engine: .system, voice: nil, speed: 1, from: 9)
+    h.expectEqual(system.spoken, ["One.", "Two."])
+}
+
+print("Listening list")
+let day = Date(timeIntervalSince1970: 1_760_000_000)
+h.check("items play in the order they were added, skipping finished ones") {
+    let a = LibraryItem(title: "A", text: "a", addedAt: day), b = LibraryItem(title: "B", text: "b", addedAt: day), c = LibraryItem(title: "C", text: "c", addedAt: day)
+    var library = Library()
+    for item in [a, b, c] { library.add(item) }
+    h.expectEqual(library.next(after: a.id)?.title, "B")
+    library.finish(b.id)
+    h.expectEqual(library.next(after: a.id)?.title, "C")
+    h.expectEqual(library.next(after: c.id), nil)
+    h.expectEqual(library.next(after: UUID()), nil)
+    library.remove(c.id)
+    h.expectEqual(library.items.map(\.title), ["A", "B"])
+}
+h.check("a position is remembered and finishing starts over next time") {
+    let item = LibraryItem(title: "A", text: "One. Two.", addedAt: day)
+    var library = Library()
+    library.add(item)
+    library.setPosition(1, for: item.id)
+    h.expectEqual(library[item.id]?.position, 1)
+    library.finish(item.id)
+    h.expectEqual(library[item.id]?.position, 0)
+    h.expectEqual(library[item.id]?.finished, true)
+    library.setPosition(1, for: item.id)
+    h.expectEqual(library[item.id]?.finished, false)
+}
+h.check("the same item is never added twice") {
+    let item = LibraryItem(title: "A", text: "a", addedAt: day)
+    var library = Library()
+    library.add(item)
+    library.add(item)
+    h.expectEqual(library.items.count, 1)
+}
+h.check("the list survives a restart and a damaged file is set aside, not lost") {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = LibraryFile(folder: folder)
+    h.expectEqual(file.load(), Library())
+    var library = Library()
+    library.add(LibraryItem(title: "A", url: URL(string: "https://example.com/a"), text: "One.", addedAt: day))
+    try file.save(library)
+    h.expectEqual(LibraryFile(folder: folder).load(), library)
+    try Data("{broken".utf8).write(to: folder.appendingPathComponent("library.json"))
+    h.expectEqual(file.load(), Library())
+    h.expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("library-damaged.json").path))
+}
+h.check("shared items wait in the inbox in order, with their PDF, and are collected once") {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let inbox = ShareInbox(folder: folder)
+    h.expectEqual(inbox.collect(), [])
+    let source = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+    try Data([1, 2]).write(to: source)
+    defer { try? FileManager.default.removeItem(at: source) }
+    try inbox.add(LibraryItem(title: "Second", text: "b", addedAt: day.addingTimeInterval(5)))
+    try inbox.add(LibraryItem(title: "First", text: "", addedAt: day), pdf: source)
+    try Data("junk".utf8).write(to: folder.appendingPathComponent("junk.json"))
+    let collected = inbox.collect()
+    h.expectEqual(collected.map(\.title), ["First", "Second"])
+    h.expectEqual(collected.first?.needsLoading, true)
+    h.expectEqual(collected.last?.needsLoading, false)
+    h.expectEqual(try collected.first?.pdfFile.map { try Data(contentsOf: inbox.url(forPDF: $0)) }, Data([1, 2]))
+    h.expectEqual(inbox.collect(), [])
+}
+
+print("Shared text")
+h.check("a lone web address, or one with a short caption, is a link to fetch") {
+    h.expectEqual(SharedText.parse(" https://example.com/a?b=1 \n"), .link(URL(string: "https://example.com/a?b=1")!, title: nil))
+    h.expectEqual(SharedText.parse("Worth a read: https://example.com/a"), .link(URL(string: "https://example.com/a")!, title: "Worth a read"))
+}
+h.check("a passage that mentions a web address is text to read") {
+    let passage = String(repeating: "A long passage of words. ", count: 12) + "https://example.com"
+    h.expectEqual(SharedText.parse(passage), .text(passage))
+    h.expectEqual(SharedText.parse("Compare https://a.com with https://b.com"), .text("Compare https://a.com with https://b.com"))
+    h.expectEqual(SharedText.parse("mailto:a@b.com"), .text("mailto:a@b.com"))
+    h.expectEqual(SharedText.parse("  \n"), nil)
+}
+h.check("titles come from the first line or the file name") {
+    h.expectEqual(title(fromText: "\n  A heading \nBody text"), "A heading")
+    h.expectEqual(title(fromText: String(repeating: "word ", count: 40)).count, 80)
+    h.expectEqual(title(fromText: ""), "Untitled")
+    h.expectEqual(title(fromFileName: "my_great-book.PDF"), "my great book")
+    h.expectEqual(title(fromFileName: ".pdf"), "Untitled")
+}
+
+print("PDF text")
+h.check("wrapped lines are rejoined into sentences, across pages") {
+    let pages = [
+        "Introduction\nThis paper looks at how people listen to long arti-\ncles while they travel, and what makes them stop before\n12",
+        "the end of the piece. Most stop early.\n\nA second paragraph begins here and it runs on for a while.",
+    ]
+    h.expectEqual(joinPDFPages(pages), "Introduction\nThis paper looks at how people listen to long articles while they travel, and what makes them stop before the end of the piece. Most stop early.\nA second paragraph begins here and it runs on for a while.")
+}
+h.check("a list of short lines stays a list") {
+    h.expectEqual(joinPDFPages(["Milk\nEggs\nBread"]), "Milk\nEggs\nBread")
+    h.expectEqual(joinPDFPages([" ", ""]), "")
+}
+
 h.finish()

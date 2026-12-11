@@ -1,0 +1,45 @@
+name: iPhone App
+
+on:
+  push:
+    paths: &paths ["ios/**", "macos/Sources/PageVoiceCore/**", "macos/Package.swift", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The Xcode project matches project.yml
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate && git diff --exit-code .
+      - name: Tests on a simulated iPhone
+        run: |
+          python3 -m http.server 8123 --directory ios/Tests/Site >/dev/null 2>&1 &
+          xcodebuild test -project ios/PageVoice.xcodeproj -scheme PageVoice \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath ios/build/simulator -resultBundlePath ios/build/tests.xcresult \
+            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*ios/|^Test (Case|Suite)|Executed|\*\* TEST|XCTAssert" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/test.log"
+      - name: Collect screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
+      - name: Build for a real iPhone
+        run: bash ios/scripts/build-ipa.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ios/build/screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PageVoice-iphone-unsigned
+          path: ios/build/*.ipa

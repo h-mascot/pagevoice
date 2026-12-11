@@ -60,7 +60,7 @@ public final class Reader {
     }
 
     @discardableResult
-    public func read(_ text: String, engine: EngineID, voice: String?, speed: Double) async -> Bool {
+    public func read(_ text: String, engine: EngineID, voice: String?, speed: Double, from start: Int = 0) async -> Bool {
         let chunks = buildSentenceChunks(text)
         guard !chunks.isEmpty else { return false }
         halt()
@@ -70,13 +70,14 @@ public final class Reader {
         var engine = players[engine] == nil ? Self.fallbackEngine : engine
         var voice = voice
         var notice: String?
-        var index = 0
+        let first = chunks.indices.contains(start) ? start : 0
+        var index = first
 
         while index < chunks.count {
             guard token == generation, let player = players[engine] else { return true }
             currentPlayer = player
             let sentence = chunks[index].text
-            publish(ReaderUpdate(phase: index == 0 ? .loading : .playing, sentence: sentence, index: index,
+            publish(ReaderUpdate(phase: index == first ? .loading : .playing, sentence: sentence, index: index,
                                  total: chunks.count, notice: notice, engine: engine))
             if index + 1 < chunks.count {
                 player.prefetch(chunks[index + 1].text, voice: voice, speed: self.speed)
@@ -93,7 +94,7 @@ public final class Reader {
             } catch {
                 guard token == generation else { return true }
                 if engine != Self.fallbackEngine, players[Self.fallbackEngine] != nil {
-                    notice = "\(engine.displayName) unavailable — continuing with the macOS voice"
+                    notice = "\(engine.displayName) unavailable — continuing with the \(Self.fallbackEngine.displayName)"
                     engine = Self.fallbackEngine
                     voice = nil
                     continue

@@ -7,3 +7,5 @@ macos/dist/
 windows/**/bin/
 windows/**/obj/
 windows/dist/
+ios/build/
+xcuserdata/
