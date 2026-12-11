@@ -264,6 +264,37 @@ final class FakePlayer: SentencePlayer {
 }
 enum ReaderTestError: Error { case boom }
 
+await h.check("pausing as a sentence ends holds the next one, and the finish, until resumed") {
+    let system = FakePlayer()
+    let reader = Reader(players: [.system: system])
+    reader.onUpdate = { if $0.phase == .playing, $0.wordRange != nil { reader.pause() } }
+    let reading = Task { await reader.read("One. Two.", engine: .system, voice: nil, speed: 1) }
+    func settle() async { for _ in 0..<20 { await Task.yield() } }
+    await settle()
+    h.expectEqual(system.spoken, ["One."])
+    h.expectEqual(reader.state.phase, .paused)
+    h.expectEqual(reader.state.index, 0)
+    reader.onUpdate = { if $0.phase == .playing, $0.wordRange != nil, $0.index == 1 { reader.pause() } }
+    reader.resume()
+    await settle()
+    h.expectEqual(system.spoken, ["One.", "Two."])
+    h.expectEqual(reader.state.phase, .paused)
+    reader.onUpdate = nil
+    reader.resume()
+    _ = await reading.value
+    h.expectEqual(reader.state.phase, .finished)
+}
+await h.check("stopping while held ends the reading") {
+    let system = FakePlayer()
+    let reader = Reader(players: [.system: system])
+    reader.onUpdate = { if $0.phase == .playing { reader.pause() } }
+    let reading = Task { await reader.read("One. Two.", engine: .system, voice: nil, speed: 1) }
+    for _ in 0..<20 { await Task.yield() }
+    reader.stop()
+    _ = await reading.value
+    h.expectEqual(system.spoken, ["One."])
+    h.expectEqual(reader.state.phase, .idle)
+}
 await h.check("reads every sentence in order and finishes") {
     let edge = FakePlayer(), system = FakePlayer()
     let reader = Reader(players: [.edge: edge, .system: system])
@@ -396,7 +427,7 @@ await h.check("reading can start part-way and reports positions in the whole tex
 
 print("Listening list")
 let day = Date(timeIntervalSince1970: 1_760_000_000)
-h.check("items play in the order they were added, skipping finished ones") {
+h.check("items play in the order they were added, skipping finished and failed ones") {
     let a = SavedItem(title: "A", text: "a", addedAt: day), b = SavedItem(title: "B", text: "b", addedAt: day), c = SavedItem(title: "C", text: "c", addedAt: day)
     var library = Library()
     for item in [a, b, c] { library.add(item) }
@@ -405,6 +436,8 @@ h.check("items play in the order they were added, skipping finished ones") {
     h.expectEqual(library.next(after: a.id)?.title, "C")
     h.expectEqual(library.next(after: c.id), nil)
     h.expectEqual(library.next(after: UUID()), nil)
+    library.update(c.id) { $0.error = "There's no article on this page." }
+    h.expectEqual(library.next(after: a.id), nil)
     library.remove(c.id)
     h.expectEqual(library.items.map(\.title), ["A", "B"])
 }

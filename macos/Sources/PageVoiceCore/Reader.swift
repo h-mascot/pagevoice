@@ -54,6 +54,7 @@ public final class Reader {
     private var generation = 0
     private var currentPlayer: SentencePlayer?
     private var paused = false
+    private var held: CheckedContinuation<Void, Never>?
 
     public init(players: [EngineID: SentencePlayer]) {
         self.players = players
@@ -74,6 +75,7 @@ public final class Reader {
         var index = first
 
         while index < chunks.count {
+            await waitWhilePaused()
             guard token == generation, let player = players[engine] else { return true }
             currentPlayer = player
             let sentence = chunks[index].text
@@ -107,6 +109,7 @@ public final class Reader {
                 return true
             }
         }
+        await waitWhilePaused()
         guard token == generation else { return true }
         var done = state
         done.phase = .finished
@@ -132,6 +135,7 @@ public final class Reader {
         var update = state
         update.phase = .playing
         publish(update)
+        release()
     }
 
     public func togglePause() {
@@ -149,6 +153,17 @@ public final class Reader {
         currentPlayer?.stop()
         currentPlayer = nil
         for player in players.values { player.stop() }
+        release()
+    }
+
+    // A pause can land as a sentence ends, when the player has nothing left to pause.
+    private func waitWhilePaused() async {
+        if paused { await withCheckedContinuation { held = $0 } }
+    }
+
+    private func release() {
+        held?.resume()
+        held = nil
     }
 
     private func publish(_ update: ReaderUpdate) {

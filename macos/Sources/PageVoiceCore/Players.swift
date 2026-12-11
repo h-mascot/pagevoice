@@ -204,6 +204,7 @@ public final class SystemVoicePlayer: NSObject, SentencePlayer, AVSpeechSynthesi
     private var continuation: CheckedContinuation<Void, Error>?
     private var onWord: ((NSRange) -> Void)?
     private var utterance: AVSpeechUtterance?
+    private var paused = false
 
     public override init() {
         super.init()
@@ -242,10 +243,18 @@ public final class SystemVoicePlayer: NSObject, SentencePlayer, AVSpeechSynthesi
         }
     }
 
-    public func pause() { synthesizer.pauseSpeaking(at: .word) }
-    public func resume() { synthesizer.continueSpeaking() }
+    public func pause() {
+        paused = true
+        synthesizer.pauseSpeaking(at: .word)
+    }
+
+    public func resume() {
+        paused = false
+        synthesizer.continueSpeaking()
+    }
 
     public func stop() {
+        paused = false
         utterance = nil
         onWord = nil
         synthesizer.stopSpeaking(at: .immediate)
@@ -256,6 +265,13 @@ public final class SystemVoicePlayer: NSObject, SentencePlayer, AVSpeechSynthesi
         let pending = continuation
         continuation = nil
         pending?.resume(with: result)
+    }
+
+    // Pausing does nothing until speech has begun.
+    public nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            if paused, utterance === self.utterance { self.synthesizer.pauseSpeaking(at: .immediate) }
+        }
     }
 
     public nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {

@@ -9,7 +9,8 @@ with the screen locked, highlights the spoken word, remembers where you stopped
 and moves on to the next item. The built-in iPhone voice is the default; Edge
 TTS is optional and falls back to it from the same sentence. Built and tested on
 GitHub; not signed, so `ios/README.md` explains how to install it. The Mac app
-shares the same core and behaves as before.
+shares the same core, and gains a fix: pausing right at the end of a sentence no
+longer lets the macOS voice start the next one.
 
 ## PageVoice for Windows 0.1.0 — unreleased
 

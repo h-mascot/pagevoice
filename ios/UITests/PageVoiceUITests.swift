@@ -69,9 +69,11 @@ final class PageVoiceUITests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 15), safari.debugDescription)
         screenshot("6-share-sheet")
         share.tap()
-        sleep(1)
-        screenshot("7-saved")
-        sleep(3)
+        for shot in 1...8 {
+            screenshot("7-saved-\(shot)")
+            usleep(300_000)
+        }
+        sleep(2)
 
         app.launch()
         XCTAssertTrue(app.staticTexts["A quiet harbour"].waitForExistence(timeout: 10))
