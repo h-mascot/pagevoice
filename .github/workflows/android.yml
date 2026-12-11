@@ -1,0 +1,52 @@
+name: Android App
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ["android/**", "ios/Shared/**", "ios/Tests/Site/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          # Let the emulator use the machine's virtualisation.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Tests, lint and build
+        working-directory: android
+        run: ./gradlew --console=plain testDebugUnitTest lintRelease assembleRelease
+      - name: Start a simulated phone
+        run: |
+          TOOLS="$ANDROID_HOME/cmdline-tools/latest/bin"
+          IMAGE="system-images;android-35;google_apis;x86_64"
+          yes | "$TOOLS/sdkmanager" "$IMAGE" emulator >/dev/null
+          echo no | "$TOOLS/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_7
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Tests on a simulated phone
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash android/scripts/test-on-emulator.sh || { adb logcat -d -t 3000 > android/build/logcat.txt; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screenshots
+          path: |
+            android/build/screenshots
+            android/build/logcat.txt
+            android/app/build/reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PageVoice-android
+          path: android/app/build/outputs/apk/release/app-release.apk
