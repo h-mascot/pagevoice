@@ -1,5 +1,16 @@
 # Changelog
 
+## PageVoice for Windows 0.1.0 — unreleased
+
+First version of the Windows app (Phase 2), in `windows/`. A .NET tray app for
+Windows 10 (2004+) and 11 that matches PageVoice for Mac: `Ctrl+Alt+R` reads
+the selection in any app, `Ctrl+Alt+O` reads the text in a screen region with
+Windows' on-device OCR, and the tray menu can read the clipboard. The built-in
+Windows voice is the default (nothing leaves the PC); Edge TTS and Kokoro are
+optional, and a failure of either continues on the Windows voice from the same
+sentence. A floating player highlights the spoken word and reopens where you
+drag it. Ships as a zip that needs no .NET install and is not code-signed yet.
+
 ## PageVoice for Mac 0.1.0 — unreleased
 
 First version of the desktop app (Phase 2), in `macos/`. A native Swift

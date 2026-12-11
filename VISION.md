@@ -30,7 +30,7 @@ analytics, no telemetry — text goes only to the engine the user picks.
 ### Phase 2 — beyond the browser
 - [x] macOS app: select-to-read hotkey in any app (accessibility API)
 - [x] macOS app: screenshot-region OCR → read
-- [ ] Windows port
+- [x] Windows port
 
 ### Phase 3 — mobile
 - [ ] Share-sheet ingestion on iOS / Android
