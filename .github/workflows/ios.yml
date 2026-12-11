@@ -21,11 +21,17 @@ jobs:
           echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate && git diff --exit-code .
+      - name: Start a simulated iPhone
+        run: |
+          # The newest iPhone 17 this Xcode has. Waiting for it here avoids tests failing on a half-started one.
+          ID="$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name == "iPhone 17") | .udid] | last')"
+          xcrun simctl bootstatus "$ID" -b
+          echo "SIMULATOR=$ID" >> "$GITHUB_ENV"
       - name: Tests on a simulated iPhone
         run: |
           python3 -m http.server 8123 --directory ios/Tests/Site >/dev/null 2>&1 &
           xcodebuild test -project ios/PageVoice.xcodeproj -scheme PageVoice \
-            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -destination "id=$SIMULATOR" \
             -derivedDataPath ios/build/simulator -resultBundlePath ios/build/tests.xcresult \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*ios/|^Test (Case|Suite)|Executed|\*\* TEST|XCTAssert" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/test.log" || { tail -60 "$RUNNER_TEMP/test.log"; exit 1; }
