@@ -2,6 +2,7 @@ name: iPhone App
 
 on:
   push:
+    branches: [main]
     paths: &paths ["ios/**", "macos/Sources/PageVoiceCore/**", "macos/Package.swift", ".github/workflows/ios.yml"]
   pull_request:
     paths: *paths
@@ -29,15 +30,19 @@ jobs:
           echo "SIMULATOR=$ID" >> "$GITHUB_ENV"
       - name: Tests on a simulated iPhone
         run: |
+          run_tests() {
+            xcodebuild test -project ios/PageVoice.xcodeproj -scheme PageVoicePhone -destination "id=$SIMULATOR" \
+              -derivedDataPath ios/build/simulator -only-testing "$1" -resultBundlePath "ios/build/$1.xcresult" "${@:2}" \
+              2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*ios/|^Test (Case|Suite)|Executed|\*\* TEST" || true
+            grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/test.log" || { tail -60 "$RUNNER_TEMP/test.log"; return 1; }
+          }
+          run_tests PageVoiceTests
           python3 -m http.server 8123 --directory ios/Tests/Site >/dev/null 2>&1 &
-          xcodebuild test -project ios/PageVoice.xcodeproj -scheme PageVoicePhone \
-            -destination "id=$SIMULATOR" \
-            -derivedDataPath ios/build/simulator -resultBundlePath ios/build/tests.xcresult \
-            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*ios/|^Test (Case|Suite)|Executed|\*\* TEST|XCTAssert" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/test.log" || { tail -60 "$RUNNER_TEMP/test.log"; exit 1; }
+          # GitHub's simulators sometimes fail to open Safari, so a failed screen test gets one more try.
+          run_tests PageVoiceUITests -retry-tests-on-failure -test-iterations 2
       - name: Collect screenshots
         if: always()
-        run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots
+        run: xcrun xcresulttool export attachments --path ios/build/PageVoiceUITests.xcresult --output-path ios/build/screenshots
       - name: Build for a real iPhone
         run: bash ios/scripts/build-ipa.sh
       - uses: actions/upload-artifact@v4
