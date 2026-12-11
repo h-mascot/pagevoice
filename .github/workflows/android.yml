@@ -27,13 +27,17 @@ jobs:
         working-directory: android
         run: ./gradlew --console=plain testDebugUnitTest lintRelease assembleRelease
       - name: Start a simulated phone
+        env:
+          # Google's tools otherwise disagree about where the phone is kept.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           TOOLS="$ANDROID_HOME/cmdline-tools/latest/bin"
           IMAGE="system-images;android-35;google_apis;x86_64"
           yes | "$TOOLS/sdkmanager" "$IMAGE" emulator >/dev/null
           echo no | "$TOOLS/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_7
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
       - name: Tests on a simulated phone
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
