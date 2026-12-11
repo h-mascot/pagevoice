@@ -93,7 +93,8 @@ final class ImportingTests: XCTestCase {
         let player = SystemVoicePlayer()
         let reading = Task { try await player.play(text, voice: nil, speed: 2) { words.append($0) } }
         let timeout = Task {
-            try await Task.sleep(for: .seconds(20))
+            // The first speech on a new simulator can take over 30 seconds to start.
+            try await Task.sleep(for: .seconds(120))
             player.stop()
         }
         try await reading.value
