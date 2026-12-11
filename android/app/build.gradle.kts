@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "app.pagevoice"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "app.pagevoice"
@@ -27,7 +27,7 @@ android {
     buildFeatures { compose = true }
 
     // The article finder is shared with the iPhone app, where a test keeps it in step with content.js.
-    sourceSets["main"].assets.srcDir("../../ios/Shared")
+    sourceSets["main"].assets.directories += "../../ios/Shared"
     androidResources { ignoreAssetsPatterns += listOf("!*.swift", "!*.test.js") }
 
     packaging { resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF" }
