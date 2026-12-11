@@ -10,7 +10,7 @@
     <string name="delete">Delete</string>
     <string name="delete_item">Delete %1$s</string>
     <string name="delete_question">Delete this item?</string>
-    <string name="edge_privacy">Edge TTS sends the text you listen to to Microsoft. If it can\'t be reached, the phone voice takes over.</string>
+    <string name="edge_privacy">Edge TTS sends Microsoft the text you listen to. If it can\'t be reached, the phone voice takes over.</string>
     <string name="empty_list">Nothing to listen to yet.\n\nIn your browser or any app, tap Share and choose PageVoice. Or tap + to scan a page.</string>
     <string name="engine">Engine</string>
     <string name="finished">Finished</string>
