@@ -13,6 +13,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.net.toUri
 import app.pagevoice.core.OcrLine
 import app.pagevoice.core.hostOf
 import app.pagevoice.core.joinOcrLines
@@ -205,7 +206,7 @@ class ArticleLoader(private val context: Context, private val pdfs: PdfImporter)
     private suspend fun readPdf(address: String): LoadedText {
         val file = pdfs.download(address)
         try {
-            return LoadedText(titleFromFileName(Uri.parse(address).lastPathSegment ?: "PDF"), pdfs.read(file))
+            return LoadedText(titleFromFileName(address.toUri().lastPathSegment ?: "PDF"), pdfs.read(file))
         } finally {
             file.delete()
         }

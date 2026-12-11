@@ -1,6 +1,7 @@
 package app.pagevoice
 
 import android.app.Application
+import androidx.core.content.edit
 import app.pagevoice.core.AppSettings
 import app.pagevoice.core.EngineId
 import app.pagevoice.core.SettingsStore
@@ -27,7 +28,7 @@ class PageVoiceApp : Application() {
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val store = object : SettingsStore {
             override fun get(key: String) = preferences.getString(key, null)
-            override fun set(key: String, value: String?) = preferences.edit().putString(key, value).apply()
+            override fun set(key: String, value: String?) = preferences.edit { putString(key, value) }
         }
         model = AppModel(
             scope = scope,
