@@ -28,7 +28,7 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17' \
             -derivedDataPath ios/build/simulator -resultBundlePath ios/build/tests.xcresult \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*ios/|^Test (Case|Suite)|Executed|\*\* TEST|XCTAssert" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/test.log"
+          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/test.log" || { tail -60 "$RUNNER_TEMP/test.log"; exit 1; }
       - name: Collect screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/screenshots

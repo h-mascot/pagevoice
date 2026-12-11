@@ -44,7 +44,7 @@ final class ImportingTests: XCTestCase {
     @MainActor
     func testAnUnreachablePageFailsQuickly() async {
         do {
-            _ = try await ArticleLoader().load(URL(string: "http://127.0.0.1:9/")!)
+            _ = try await ArticleLoader().load(URL(string: "http://127.0.0.1:8199/")!)
             XCTFail("Expected a failure")
         } catch { XCTAssertTrue(error.localizedDescription.hasPrefix("This page couldn't be opened."), error.localizedDescription) }
     }
