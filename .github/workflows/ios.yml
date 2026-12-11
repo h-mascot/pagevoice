@@ -30,7 +30,7 @@ jobs:
       - name: Tests on a simulated iPhone
         run: |
           python3 -m http.server 8123 --directory ios/Tests/Site >/dev/null 2>&1 &
-          xcodebuild test -project ios/PageVoice.xcodeproj -scheme PageVoice \
+          xcodebuild test -project ios/PageVoice.xcodeproj -scheme PageVoicePhone \
             -destination "id=$SIMULATOR" \
             -derivedDataPath ios/build/simulator -resultBundlePath ios/build/tests.xcresult \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*ios/|^Test (Case|Suite)|Executed|\*\* TEST|XCTAssert" || true

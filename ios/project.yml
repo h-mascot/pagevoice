@@ -16,7 +16,8 @@ packages:
   PageVoiceCore:
     path: ../macos
 targets:
-  PageVoice:
+  # Not just "PageVoice": the Mac app in the shared package has that name, and Xcode mixes them up.
+  PageVoicePhone:
     type: application
     platform: iOS
     sources:
@@ -93,7 +94,7 @@ targets:
         type: folder
         buildPhase: resources
     dependencies:
-      - target: PageVoice
+      - target: PageVoicePhone
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PV_BUNDLE_ID).tests
@@ -103,16 +104,16 @@ targets:
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: PageVoice
+      - target: PageVoicePhone
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PV_BUNDLE_ID).uitests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
-  PageVoice:
+  PageVoicePhone:
     build:
       targets:
-        PageVoice: all
+        PageVoicePhone: all
     test:
       commandLineArguments:
         "--ui-test": true

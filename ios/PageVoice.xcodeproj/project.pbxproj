@@ -9,57 +9,57 @@
 /* Begin PBXBuildFile section */
 		0884641C7F7F460C07B67CF7 /* PageVoiceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DFACCF1F6249805C8EC04A3 /* PageVoiceUITests.swift */; };
 		0FB732D8C13799F92EDBC7BF /* Site in Resources */ = {isa = PBXBuildFile; fileRef = F612DB71F99F6BB6F8DD8F52 /* Site */; };
-		295425ED7BD112B35C57878F /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3D853BB93D175B6187B089 /* SharedFolder.swift */; };
-		2FC3F4ED5C7FF145D5DC0F9C /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2916A67CF95791C28C77A1 /* PlayerView.swift */; };
+		1C571B5EB2084D4E4EF5DC20 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EB8191579F0F5D1B1106FB5 /* AppModel.swift */; };
+		29AB5576A7883C3B451A6C31 /* PageVoiceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 15779A23039D6934108758BD /* PageVoiceCore */; };
+		32C1C6E4F8948B651E6B3B2D /* Importing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F033882FA50FCDFE9DA8CA1 /* Importing.swift */; };
+		358231EC1C394D323ADBF877 /* extract-article.js in Resources */ = {isa = PBXBuildFile; fileRef = 77C8033465556190FBB426E2 /* extract-article.js */; };
+		388AD4DC66707024E17987E3 /* PageVoiceShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A2CF9CD92D74FE4EF617058D /* PageVoiceShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4513EA0AFCDC539CFEE8D633 /* AppModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17D51E34777AAF7B0CEE8AF6 /* AppModelTests.swift */; };
 		60061DAC04FEAAFEC7AD9BE1 /* ImportingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D3E6CD1EF7100CE6A443A86 /* ImportingTests.swift */; };
-		75503342C06908CD78AE5D55 /* extract-article.js in Resources */ = {isa = PBXBuildFile; fileRef = 77C8033465556190FBB426E2 /* extract-article.js */; };
+		7E370F82A17DBE440300EFEA /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2916A67CF95791C28C77A1 /* PlayerView.swift */; };
 		7F4D4C5B70AE1C97CC5B68C1 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 830B54DE6825D61CA7FCB9B8 /* ShareViewController.swift */; };
-		8620122FF4981021C9D97AB5 /* PageVoiceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1E8533AAA8AFA20A115EEEBA /* PageVoiceCore */; };
-		9376283C4FF1BE63BB83AEC1 /* PageVoiceShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A2CF9CD92D74FE4EF617058D /* PageVoiceShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		9C61878C6B342AE357D918DE /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EB8191579F0F5D1B1106FB5 /* AppModel.swift */; };
+		80A6D11A219B05B20EB8787F /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5287EACCF42687996C4CF8A0 /* LibraryView.swift */; };
+		8D8427131C0C8E35F9BDE9E2 /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3D853BB93D175B6187B089 /* SharedFolder.swift */; };
 		AC94106BA8EF2A60C99454DF /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3D853BB93D175B6187B089 /* SharedFolder.swift */; };
+		B667AEECBF0E2D711B041D65 /* AudioControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D4FB835780BD3CA0923261B /* AudioControls.swift */; };
 		B8EB6D81949FB0975D4D7307 /* extract-article.js in Resources */ = {isa = PBXBuildFile; fileRef = 77C8033465556190FBB426E2 /* extract-article.js */; };
-		C4F6F2FA37B7C0358C780E45 /* AudioControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D4FB835780BD3CA0923261B /* AudioControls.swift */; };
-		C7EB55EDE786F31BFF378779 /* Importing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F033882FA50FCDFE9DA8CA1 /* Importing.swift */; };
-		D6723BE5E8C045835205FD48 /* PageVoiceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5C6C59D0B1994F3B0BC44D6 /* PageVoiceApp.swift */; };
-		D7CA920277030A3CA9146C66 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5287EACCF42687996C4CF8A0 /* LibraryView.swift */; };
-		E7044ED35E5306E9985C4F05 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 47C37B9BFDF87E0486E1A2CE /* Assets.xcassets */; };
+		CD743944831EA287D2340E2C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 47C37B9BFDF87E0486E1A2CE /* Assets.xcassets */; };
+		DA28FAC2AA705484EE900BCF /* PageVoiceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5C6C59D0B1994F3B0BC44D6 /* PageVoiceApp.swift */; };
 		F976131626BA6C7F21500AE5 /* PageVoiceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 77B958B04D5D2DA52B8C048E /* PageVoiceCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		B72515957DF46A632D7EAE96 /* PBXContainerItemProxy */ = {
+		651B53489A4D3B00DFE8C006 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C98A8AF3A5CE30A3E8C5F2F8 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 9C8309365B6D0BEAE35D312A;
-			remoteInfo = PageVoice;
+			remoteGlobalIDString = 2EC8775CEB5D67694F52068C;
+			remoteInfo = PageVoicePhone;
 		};
-		FCFFA07D7EF40AC9EC5EE077 /* PBXContainerItemProxy */ = {
+		D1C7628C14EDA623C6472695 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C98A8AF3A5CE30A3E8C5F2F8 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = C4579424FBA333617218E0FF;
 			remoteInfo = PageVoiceShare;
 		};
-		FE01D6A123E753D39110ACAC /* PBXContainerItemProxy */ = {
+		E0B1100ED705B1BC54DE3A31 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C98A8AF3A5CE30A3E8C5F2F8 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 9C8309365B6D0BEAE35D312A;
-			remoteInfo = PageVoice;
+			remoteGlobalIDString = 2EC8775CEB5D67694F52068C;
+			remoteInfo = PageVoicePhone;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		974BEA0FD91FFD18952485F5 /* Embed Foundation Extensions */ = {
+		A3D9BAA2A897AD2F1287826C /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				9376283C4FF1BE63BB83AEC1 /* PageVoiceShare.appex in Embed Foundation Extensions */,
+				388AD4DC66707024E17987E3 /* PageVoiceShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -74,7 +74,6 @@
 		17D51E34777AAF7B0CEE8AF6 /* AppModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModelTests.swift; sourceTree = "<group>"; };
 		232D428194B90FBF08D5D256 /* macos */ = {isa = PBXFileReference; lastKnownFileType = folder; name = macos; path = ../macos; sourceTree = SOURCE_ROOT; };
 		2C2916A67CF95791C28C77A1 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
-		2D0F5F74EE2E9C0CDCE04521 /* PageVoice.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PageVoice.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		47C37B9BFDF87E0486E1A2CE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4EB8191579F0F5D1B1106FB5 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		51BC6AFBF127B739AE3729EA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -89,6 +88,7 @@
 		A2CF9CD92D74FE4EF617058D /* PageVoiceShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PageVoiceShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AD3D853BB93D175B6187B089 /* SharedFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolder.swift; sourceTree = "<group>"; };
 		B5C6C59D0B1994F3B0BC44D6 /* PageVoiceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageVoiceApp.swift; sourceTree = "<group>"; };
+		ECB405413C0A7AD004C86121 /* PageVoicePhone.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PageVoicePhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F612DB71F99F6BB6F8DD8F52 /* Site */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Site; path = Tests/Site; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
@@ -101,11 +101,11 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		76AF043F7D128B34A15B35B1 /* Frameworks */ = {
+		B515C8DE51D6187F1C75C893 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8620122FF4981021C9D97AB5 /* PageVoiceCore in Frameworks */,
+				29AB5576A7883C3B451A6C31 /* PageVoiceCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -166,7 +166,7 @@
 		D6398A3D452F0838BD2E0AE6 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				2D0F5F74EE2E9C0CDCE04521 /* PageVoice.app */,
+				ECB405413C0A7AD004C86121 /* PageVoicePhone.app */,
 				A2CF9CD92D74FE4EF617058D /* PageVoiceShare.appex */,
 				0F24A5AFE2422AB0F0D33A3E /* PageVoiceTests.xctest */,
 				0E2712FD568AC441D8426887 /* PageVoiceUITests.xctest */,
@@ -209,7 +209,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				E602DEA27C588F498398FD7A /* PBXTargetDependency */,
+				2207AA12562EBAE3FFFCE0C2 /* PBXTargetDependency */,
 			);
 			name = PageVoiceUITests;
 			packageProductDependencies = (
@@ -218,26 +218,26 @@
 			productReference = 0E2712FD568AC441D8426887 /* PageVoiceUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
-		9C8309365B6D0BEAE35D312A /* PageVoice */ = {
+		2EC8775CEB5D67694F52068C /* PageVoicePhone */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = EA78A6E4C0E1F96BA7CF62CF /* Build configuration list for PBXNativeTarget "PageVoice" */;
+			buildConfigurationList = 236EC0FAE90B18AD675601D8 /* Build configuration list for PBXNativeTarget "PageVoicePhone" */;
 			buildPhases = (
-				2C57E23D495007F46863E584 /* Sources */,
-				476D4DAFF60DA9416F359943 /* Resources */,
-				76AF043F7D128B34A15B35B1 /* Frameworks */,
-				974BEA0FD91FFD18952485F5 /* Embed Foundation Extensions */,
+				6B4A947ADD8FED00931005C7 /* Sources */,
+				F80526D516B513D5E7B55604 /* Resources */,
+				B515C8DE51D6187F1C75C893 /* Frameworks */,
+				A3D9BAA2A897AD2F1287826C /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				71F8A27FA16203769EC85582 /* PBXTargetDependency */,
+				CEDD23812BAD23603207A12F /* PBXTargetDependency */,
 			);
-			name = PageVoice;
+			name = PageVoicePhone;
 			packageProductDependencies = (
-				1E8533AAA8AFA20A115EEEBA /* PageVoiceCore */,
+				15779A23039D6934108758BD /* PageVoiceCore */,
 			);
-			productName = PageVoice;
-			productReference = 2D0F5F74EE2E9C0CDCE04521 /* PageVoice.app */;
+			productName = PageVoicePhone;
+			productReference = ECB405413C0A7AD004C86121 /* PageVoicePhone.app */;
 			productType = "com.apple.product-type.application";
 		};
 		C4579424FBA333617218E0FF /* PageVoiceShare */ = {
@@ -270,7 +270,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				FF4201452325CD9C2D91521E /* PBXTargetDependency */,
+				B241792D641055E057D89EDF /* PBXTargetDependency */,
 			);
 			name = PageVoiceTests;
 			packageProductDependencies = (
@@ -290,9 +290,9 @@
 				TargetAttributes = {
 					1873656E4B7CD12B73E7C6D9 = {
 						ProvisioningStyle = Automatic;
-						TestTargetID = 9C8309365B6D0BEAE35D312A;
+						TestTargetID = 2EC8775CEB5D67694F52068C;
 					};
-					9C8309365B6D0BEAE35D312A = {
+					2EC8775CEB5D67694F52068C = {
 						ProvisioningStyle = Automatic;
 					};
 					C4579424FBA333617218E0FF = {
@@ -320,7 +320,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				9C8309365B6D0BEAE35D312A /* PageVoice */,
+				2EC8775CEB5D67694F52068C /* PageVoicePhone */,
 				C4579424FBA333617218E0FF /* PageVoiceShare */,
 				DB64B88F5873027D807E8CD4 /* PageVoiceTests */,
 				1873656E4B7CD12B73E7C6D9 /* PageVoiceUITests */,
@@ -329,15 +329,6 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		476D4DAFF60DA9416F359943 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				E7044ED35E5306E9985C4F05 /* Assets.xcassets in Resources */,
-				75503342C06908CD78AE5D55 /* extract-article.js in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		48A45195C3F49972E0C64A6F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -354,6 +345,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F80526D516B513D5E7B55604 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CD743944831EA287D2340E2C /* Assets.xcassets in Resources */,
+				358231EC1C394D323ADBF877 /* extract-article.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -366,26 +366,26 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		2C57E23D495007F46863E584 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				9C61878C6B342AE357D918DE /* AppModel.swift in Sources */,
-				C4F6F2FA37B7C0358C780E45 /* AudioControls.swift in Sources */,
-				C7EB55EDE786F31BFF378779 /* Importing.swift in Sources */,
-				D7CA920277030A3CA9146C66 /* LibraryView.swift in Sources */,
-				D6723BE5E8C045835205FD48 /* PageVoiceApp.swift in Sources */,
-				2FC3F4ED5C7FF145D5DC0F9C /* PlayerView.swift in Sources */,
-				295425ED7BD112B35C57878F /* SharedFolder.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		496F9655DACA9F50786D5775 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				7F4D4C5B70AE1C97CC5B68C1 /* ShareViewController.swift in Sources */,
 				AC94106BA8EF2A60C99454DF /* SharedFolder.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6B4A947ADD8FED00931005C7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1C571B5EB2084D4E4EF5DC20 /* AppModel.swift in Sources */,
+				B667AEECBF0E2D711B041D65 /* AudioControls.swift in Sources */,
+				32C1C6E4F8948B651E6B3B2D /* Importing.swift in Sources */,
+				80A6D11A219B05B20EB8787F /* LibraryView.swift in Sources */,
+				DA28FAC2AA705484EE900BCF /* PageVoiceApp.swift in Sources */,
+				7E370F82A17DBE440300EFEA /* PlayerView.swift in Sources */,
+				8D8427131C0C8E35F9BDE9E2 /* SharedFolder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -400,24 +400,41 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		71F8A27FA16203769EC85582 /* PBXTargetDependency */ = {
+		2207AA12562EBAE3FFFCE0C2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2EC8775CEB5D67694F52068C /* PageVoicePhone */;
+			targetProxy = 651B53489A4D3B00DFE8C006 /* PBXContainerItemProxy */;
+		};
+		B241792D641055E057D89EDF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2EC8775CEB5D67694F52068C /* PageVoicePhone */;
+			targetProxy = E0B1100ED705B1BC54DE3A31 /* PBXContainerItemProxy */;
+		};
+		CEDD23812BAD23603207A12F /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = C4579424FBA333617218E0FF /* PageVoiceShare */;
-			targetProxy = FCFFA07D7EF40AC9EC5EE077 /* PBXContainerItemProxy */;
-		};
-		E602DEA27C588F498398FD7A /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 9C8309365B6D0BEAE35D312A /* PageVoice */;
-			targetProxy = B72515957DF46A632D7EAE96 /* PBXContainerItemProxy */;
-		};
-		FF4201452325CD9C2D91521E /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 9C8309365B6D0BEAE35D312A /* PageVoice */;
-			targetProxy = FE01D6A123E753D39110ACAC /* PBXContainerItemProxy */;
+			targetProxy = D1C7628C14EDA623C6472695 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		1729B3797065F1A003D5AFDA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/PageVoice.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PV_BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		3C0A24D3DDD5D17CEFD4825E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -447,7 +464,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(PV_BUNDLE_ID).uitests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = PageVoice;
+				TEST_TARGET_NAME = PageVoicePhone;
 			};
 			name = Release;
 		};
@@ -464,7 +481,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(PV_BUNDLE_ID).uitests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = PageVoice;
+				TEST_TARGET_NAME = PageVoicePhone;
 			};
 			name = Debug;
 		};
@@ -542,7 +559,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(PV_BUNDLE_ID).tests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PageVoice.app/PageVoice";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PageVoicePhone.app/PageVoicePhone";
 			};
 			name = Release;
 		};
@@ -630,24 +647,7 @@
 			};
 			name = Release;
 		};
-		A9C2C0E0B15CDDAD173C10E3 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = App/PageVoice.entitlements;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
-				INFOPLIST_FILE = App/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(PV_BUNDLE_ID)";
-				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
-		B0FB4816494E078E4875C962 /* Debug */ = {
+		A55F477403B90EBE26D54DD1 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -677,7 +677,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(PV_BUNDLE_ID).tests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PageVoice.app/PageVoice";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PageVoicePhone.app/PageVoicePhone";
 			};
 			name = Debug;
 		};
@@ -689,6 +689,15 @@
 			buildConfigurations = (
 				3C0A24D3DDD5D17CEFD4825E /* Debug */,
 				7E57D0855357FB5523DDA48A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		236EC0FAE90B18AD675601D8 /* Build configuration list for PBXNativeTarget "PageVoicePhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A55F477403B90EBE26D54DD1 /* Debug */,
+				1729B3797065F1A003D5AFDA /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -720,15 +729,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		EA78A6E4C0E1F96BA7CF62CF /* Build configuration list for PBXNativeTarget "PageVoice" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				B0FB4816494E078E4875C962 /* Debug */,
-				A9C2C0E0B15CDDAD173C10E3 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
-		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -739,7 +739,7 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		1E8533AAA8AFA20A115EEEBA /* PageVoiceCore */ = {
+		15779A23039D6934108758BD /* PageVoiceCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PageVoiceCore;
 		};

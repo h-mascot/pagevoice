@@ -1,6 +1,6 @@
 import PageVoiceCore
 import XCTest
-@testable import PageVoice
+@testable import PageVoicePhone
 
 @MainActor
 final class FakePlayer: SentencePlayer {

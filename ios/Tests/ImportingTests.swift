@@ -2,7 +2,7 @@ import AVFoundation
 import PageVoiceCore
 import PDFKit
 import XCTest
-@testable import PageVoice
+@testable import PageVoicePhone
 
 final class ImportingTests: XCTestCase {
     private func site(_ page: String) -> URL { Bundle(for: Self.self).url(forResource: page, withExtension: "html", subdirectory: "Site")! }

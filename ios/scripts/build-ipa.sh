@@ -9,11 +9,11 @@ OUT="$PWD/build"
 rm -rf "$OUT/ipa"
 mkdir -p "$OUT/ipa/Payload"
 
-xcodebuild build -project PageVoice.xcodeproj -scheme PageVoice -configuration Release \
+xcodebuild build -project PageVoice.xcodeproj -scheme PageVoicePhone -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "$OUT/device" CODE_SIGNING_ALLOWED=NO -quiet
-cp -R "$OUT/device/Build/Products/Release-iphoneos/PageVoice.app" "$OUT/ipa/Payload/"
+cp -R "$OUT/device/Build/Products/Release-iphoneos/PageVoicePhone.app" "$OUT/ipa/Payload/"
 
-APP="$OUT/ipa/Payload/PageVoice.app"
+APP="$OUT/ipa/Payload/PageVoicePhone.app"
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")"
 
