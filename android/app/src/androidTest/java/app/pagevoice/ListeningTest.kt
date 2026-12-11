@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.os.PowerManager
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
@@ -70,6 +71,11 @@ class ListeningTest {
 
     private fun screenshot(name: String) = device.takeScreenshot(File(screenshots, "$name.png"))
 
+    private fun pressMediaButton(name: String) {
+        val tool = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "cmd media_session" else "media"
+        device.executeShellCommand("$tool dispatch $name")
+    }
+
     private fun launch() {
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         find(By.text("PageVoice"))
@@ -126,12 +132,12 @@ class ListeningTest {
         val from = now.reading.index
         waitFor("three more sentences with the screen off", 60) { now.reading.index >= from + 3 }
 
-        device.executeShellCommand("cmd media_session dispatch pause")
+        pressMediaButton("pause")
         waitFor("the pause button") { now.reading.phase == Phase.PAUSED }
         val paused = now.reading.index
-        device.executeShellCommand("cmd media_session dispatch next")
+        pressMediaButton("next")
         waitFor("the next button") { now.reading.index == paused + 1 }
-        device.executeShellCommand("cmd media_session dispatch headsethook")
+        pressMediaButton("headsethook")
         waitFor("the headphone button to pause") { now.reading.phase == Phase.PAUSED }
 
         device.wakeUp()
@@ -217,7 +223,6 @@ class ListeningTest {
         val share = By.desc(java.util.regex.Pattern.compile("Share.*"))
         if (!device.hasObject(share)) find(By.desc(java.util.regex.Pattern.compile("(More options|Customize and control Google Chrome).*"))).click()
         (device.wait(Until.findObject(share), 5000) ?: find(By.textStartsWith("Share"))).click()
-        find(By.text("Sharing link"))
         // The menu suggests a few apps first and lists the rest below.
         var scrolls = 0
         while (!device.wait(Until.hasObject(By.text("PageVoice")), 3000) && scrolls++ < 6) {

@@ -52,7 +52,8 @@ cd android
 bash scripts/test-on-emulator.sh           # device tests, on an emulator that is already running
 ```
 
-`.github/workflows/android.yml` runs all of these on every change and keeps screenshots.
+`.github/workflows/android.yml` runs all of these on every change, with simulated phones on Android 10 and 15, and
+keeps screenshots.
 
 | Path | Role |
 |---|---|
