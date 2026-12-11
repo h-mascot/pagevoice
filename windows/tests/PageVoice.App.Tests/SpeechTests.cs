@@ -30,7 +30,7 @@ public class SpeechTests
     public async Task AnUnknownVoiceFallsBackToTheDefault() =>
         Assert.NotEmpty((await new WindowsSpeechSource().SynthesizeAsync("Hi.", "removed-voice", 1, default)).Audio);
 
-    [Fact]
+    [SoundFact]
     public Task PlaybackPausesResumesAndReachesTheEnd() => Desktop.Run(async () =>
     {
         var clip = await new WindowsSpeechSource().SynthesizeAsync(Sentence, null, 1, default);
@@ -49,7 +49,7 @@ public class SpeechTests
         Assert.True(time > 1, $"stopped at {time}");
     });
 
-    [Fact]
+    [SoundFact]
     public Task CancellingStopsPlaybackAtOnce() => Desktop.Run(async () =>
     {
         var clip = await new WindowsSpeechSource().SynthesizeAsync(Sentence, null, 0.5, default);
@@ -63,7 +63,24 @@ public class SpeechTests
         Assert.True(watch.ElapsedMilliseconds < 500);
     });
 
-    [Fact]
+    [SoundFact]
     public Task DamagedAudioIsAnErrorNotASilentHang() => Desktop.Run(() =>
         Assert.ThrowsAsync<IOException>(() => new MediaClipOutput().PlayAsync(new SpeechClip([1, 2, 3, 4], "audio/wav", []), () => { }, _ => { }, default)));
+
+    [Fact]
+    public Task WithoutASoundDeviceTheErrorSaysSo() => Desktop.Run(async () =>
+    {
+        if (MediaClipOutput.HasSoundOutput) return;
+        var error = await Assert.ThrowsAsync<IOException>(() => new MediaClipOutput().PlayAsync(new SpeechClip([], "audio/wav", []), () => { }, _ => { }, default));
+        Assert.Contains("no sound output", error.Message);
+    });
+}
+
+// Real playback needs a sound device, which GitHub's machines don't always have.
+internal sealed class SoundFactAttribute : FactAttribute
+{
+    public SoundFactAttribute()
+    {
+        if (!MediaClipOutput.HasSoundOutput) Skip = "This machine has no sound device";
+    }
 }

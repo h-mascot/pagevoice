@@ -18,7 +18,7 @@ public class AppTests
     [Fact]
     public Task TheShortcutReadsTheSelectionAndStopsOnTheSecondPress() => Desktop.Run(async () =>
     {
-        using var controller = new AppController(Desktop.NewSettings());
+        using var controller = new AppController(Desktop.NewSettings(), new SilentSpeakers());
         controller.Start();
         using var app = await Desktop.ShowTextApp(Passage);
         Forms.Clipboard.SetText("user's clipboard");
@@ -41,7 +41,7 @@ public class AppTests
     [Fact]
     public Task TheShortcutSwitchesToANewSelection() => Desktop.Run(async () =>
     {
-        using var controller = new AppController(Desktop.NewSettings());
+        using var controller = new AppController(Desktop.NewSettings(), new SilentSpeakers());
         controller.Start();
         using var app = await Desktop.ShowTextApp(Passage);
         Desktop.Press(Control, Alt, R);
@@ -56,7 +56,7 @@ public class AppTests
     [Fact]
     public Task TheRegionShortcutReadsTextOnTheScreen() => Desktop.Run(async () =>
     {
-        using var controller = new AppController(Desktop.NewSettings());
+        using var controller = new AppController(Desktop.NewSettings(), new SilentSpeakers());
         controller.Start();
         using var app = await Desktop.ShowTextApp("");
         var label = new Forms.Label { Text = "Text inside the box.", Font = new System.Drawing.Font("Segoe UI", 18), Dock = Forms.DockStyle.Fill, BackColor = System.Drawing.Color.White };
@@ -74,7 +74,7 @@ public class AppTests
     [Fact]
     public Task TheTrayMenuReadsTheClipboard() => Desktop.Run(async () =>
     {
-        using var controller = new AppController(Desktop.NewSettings());
+        using var controller = new AppController(Desktop.NewSettings(), new SilentSpeakers());
         controller.Start();
         Forms.Clipboard.SetText("From the clipboard.");
         var items = controller.BuildMenu().OfType<Forms.ToolStripMenuItem>().ToList();
@@ -84,10 +84,26 @@ public class AppTests
     });
 
     [Fact]
+    public Task PausingFromTheMenuHoldsTheWord() => Desktop.Run(async () =>
+    {
+        using var controller = new AppController(Desktop.NewSettings(), new SilentSpeakers());
+        controller.Start();
+        Forms.Clipboard.SetText(Passage);
+        controller.ReadClipboard();
+        Assert.True(await Desktop.Until(() => controller.Reader.State.Word?.Start > 0));
+        controller.BuildMenu().OfType<Forms.ToolStripMenuItem>().Single(i => i.Text == "Pause").PerformClick();
+        var word = controller.Reader.State.Word;
+        await Task.Delay(800);
+        Assert.Equal((ReaderPhase.Paused, word), (controller.Reader.State.Phase, controller.Reader.State.Word));
+        controller.BuildMenu().OfType<Forms.ToolStripMenuItem>().Single(i => i.Text == "Resume").PerformClick();
+        Assert.True(await Desktop.Until(() => controller.Reader.State.Phase == ReaderPhase.Finished, 10000), controller.Reader.State.ToString());
+    });
+
+    [Fact]
     public Task MenuChoicesAreSaved() => Desktop.Run(() =>
     {
         var settings = Desktop.NewSettings();
-        using var controller = new AppController(settings);
+        using var controller = new AppController(settings, new SilentSpeakers());
         Forms.ToolStripMenuItem Choice(string menu, string item) => controller.BuildMenu().OfType<Forms.ToolStripMenuItem>()
             .Single(i => i.Text == menu).DropDownItems.OfType<Forms.ToolStripMenuItem>().First(i => i.Text!.StartsWith(item));
         Assert.True(Choice("Voice Engine", "Windows voice").Checked);
@@ -108,7 +124,7 @@ public class AppTests
         using var otherApp = new HotkeyCenter();
         Assert.True(otherApp.Register(1, Hotkey.DefaultReadSelection, () => { }));
         var settings = Desktop.NewSettings();
-        using var controller = new AppController(settings);
+        using var controller = new AppController(settings, new SilentSpeakers());
         controller.Start();
         Assert.Contains("is used by another app", controller.Player.MessageText.Text);
         Assert.Contains("in use by another app", controller.BuildMenu()[0].Text);

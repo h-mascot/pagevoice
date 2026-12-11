@@ -20,8 +20,9 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Logic tests
         run: dotnet test windows/tests/PageVoice.Core.Tests
-      # GitHub's machines have no sound card; this installs a virtual one so playback is really tested.
+      # GitHub's machines have no sound card. Without this virtual one the playback tests are skipped.
       - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a
+        continue-on-error: true
       - name: Windows tests
         run: dotnet test windows/tests/PageVoice.App.Tests --logger "console;verbosity=normal" --blame-hang-timeout 3m
         env:

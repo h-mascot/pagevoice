@@ -12,13 +12,14 @@ internal sealed class MediaClipOutput : IClipOutput
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(40);
     private static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
 
+    internal static bool HasSoundOutput => !string.IsNullOrEmpty(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default));
+
     private MediaPlayer? _player;
     private bool _paused;
 
     public async Task PlayAsync(SpeechClip clip, Action onStarted, Action<double> onTime, CancellationToken cancel)
     {
-        if (string.IsNullOrEmpty(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)))
-            throw new IOException("Windows has no sound output. Connect speakers or headphones and try again.");
+        if (!HasSoundOutput) throw new IOException("Windows has no sound output. Connect speakers or headphones and try again.");
         using var stream = new InMemoryRandomAccessStream();
         await stream.WriteAsync(clip.Audio.AsBuffer()).AsTask(cancel);
         stream.Seek(0);

@@ -21,12 +21,12 @@ internal sealed class AppController : IDisposable
     private string? _lastText;
     private bool _busy;
 
-    public AppController(AppSettings settings)
+    public AppController(AppSettings settings, IClipOutput? speakers = null)
     {
         _settings = settings;
         _clipboard = new SystemClipboard(_hotkeys.WindowHandle);
         _selection = new SelectionReader(_clipboard);
-        var output = new MediaClipOutput();
+        var output = speakers ?? new MediaClipOutput();
         _reader = new Reader(new Dictionary<EngineId, ISentencePlayer>
         {
             [EngineId.System] = new ClipSentencePlayer(new WindowsSpeechSource(), output),
