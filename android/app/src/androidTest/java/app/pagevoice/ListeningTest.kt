@@ -5,7 +5,6 @@ import android.content.Intent
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.PowerManager
-import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -127,7 +126,7 @@ class ListeningTest {
         val paused = now.reading.index
         device.executeShellCommand("cmd media_session dispatch next")
         waitFor("the next button") { now.reading.index == paused + 1 }
-        device.pressKeyCode(KeyEvent.KEYCODE_HEADSETHOOK)
+        device.executeShellCommand("cmd media_session dispatch headsethook")
         waitFor("the headphone button to pause") { now.reading.phase == Phase.PAUSED }
 
         device.wakeUp()
@@ -139,6 +138,7 @@ class ListeningTest {
 
     @Test
     fun aCallPausesAndReadingContinuesAfterwards() {
+        launch()
         play()
         waitFor("the first words", 60) { now.reading.word != null }
         val audio = context.getSystemService(AudioManager::class.java)
@@ -156,6 +156,7 @@ class ListeningTest {
         launch()
         play()
         find(By.text("Why we listen")).click()
+        find(By.desc("Close"))
         waitFor("a highlighted word", 60) { now.reading.word != null }
         screenshot("2-player")
         find(By.desc("Pause")).click()
@@ -199,6 +200,8 @@ class ListeningTest {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$SITE/article.html")).setPackage("com.android.chrome").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
+        // Chrome may ask about its own notifications first.
+        device.wait(Until.findObject(By.text("No thanks")), 10_000)?.click()
         find(By.textContains("A quiet harbour"), 60)
         val share = By.desc(java.util.regex.Pattern.compile("Share.*"))
         if (!device.hasObject(share)) find(By.desc(java.util.regex.Pattern.compile("(More options|Customize and control Google Chrome).*"))).click()
