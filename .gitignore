@@ -9,3 +9,7 @@ windows/**/obj/
 windows/dist/
 ios/build/
 xcuserdata/
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties

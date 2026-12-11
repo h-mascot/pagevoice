@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Part of the PDF library, for a protocol PageVoice never uses. Its own connections check certificates as normal. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore regexp="bcpkix-jdk15to18" />
+    </issue>
+</lint>

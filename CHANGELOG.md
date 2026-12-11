@@ -1,5 +1,15 @@
 # Changelog
 
+## PageVoice for Android 0.1.0 — unreleased
+
+First version of the Android app (Phase 3), in `android/`, for Android 10 and
+later. Share a web page, link, selected text or PDF to save it to a listening
+list, or scan pages with the camera (on-device OCR) and hear them straight away.
+Plays with the screen locked, highlights the spoken word, remembers where you
+stopped and moves on to the next item. The phone's own voice is the default;
+Edge TTS is optional and falls back to it from the same sentence. Built and
+tested on GitHub; `android/README.md` explains how to install it.
+
 ## PageVoice for iPhone 0.1.0 — unreleased
 
 First version of the iPhone app (Phase 3), in `ios/`, for iOS 17 and later.

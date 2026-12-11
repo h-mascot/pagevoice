@@ -11,8 +11,9 @@ bash scripts/ctrl-gate-runner.sh   # syntax checks + unit tests; this IS CI (.gi
 ```
 
 The desktop apps have their own checks: see [macos/README.md](macos/README.md#development),
-[windows/README.md](windows/README.md#development) and [ios/README.md](ios/README.md#development).
-`.github/workflows/macos.yml`, `windows.yml` and `ios.yml` run them on every change to those folders.
+[windows/README.md](windows/README.md#development), [ios/README.md](ios/README.md#development)
+and [android/README.md](android/README.md#development).
+`.github/workflows/macos.yml`, `windows.yml`, `ios.yml` and `android.yml` run them on every change to those folders.
 
 ## Pattern
 

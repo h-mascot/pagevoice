@@ -1,0 +1,68 @@
+name: Android App
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ["android/**", "ios/Shared/**", "ios/Tests/Site/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests, lint and build
+        working-directory: android
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --console=plain testDebugUnitTest lintRelease assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-reports
+          path: android/app/build/reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PageVoice-android
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+  simulated-phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 10, the oldest supported, and Android 15.
+        api: [29, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start a simulated phone
+        env:
+          # Google's tools otherwise disagree about where the phone is kept.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+          IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+        run: |
+          # Let the emulator use the machine's virtualisation.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          TOOLS="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$TOOLS/sdkmanager" "$IMAGE" emulator >/dev/null
+          echo no | "$TOOLS/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_4
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+      - name: Tests on the simulated phone
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash android/scripts/test-on-emulator.sh || { adb logcat -d -t 3000 > android/build/logcat.txt; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.api }}-screenshots
+          path: |
+            android/build/screenshots
+            android/build/logcat.txt

@@ -53,6 +53,12 @@ camera, then listen with the screen locked. The built-in iPhone voice by
 default, with Edge TTS as an option. See [ios/README.md](ios/README.md) for how
 to put it on a phone.
 
+## PageVoice for Android
+
+The same app for Android 10 and later: share or scan, then listen with the
+screen locked. The phone's own voice by default, with Edge TTS as an option.
+See [android/README.md](android/README.md) for how to install it.
+
 ## Installation
 
 ### Method 1: Load Unpacked (Developer Mode)
@@ -218,6 +224,7 @@ pagevoice/
 ├── LICENSE             # MIT
 ├── docs/               # store-listing.md, kokoro-setup.md
 ├── macos/              # PageVoice for Mac (Swift menu-bar app) — see macos/README.md
+├── android/            # PageVoice for Android (Kotlin app + share target) — see android/README.md
 ├── ios/                # PageVoice for iPhone (SwiftUI app + share button) — see ios/README.md
 └── windows/            # PageVoice for Windows (.NET tray app) — see windows/README.md
 ```
