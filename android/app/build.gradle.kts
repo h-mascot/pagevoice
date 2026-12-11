@@ -38,6 +38,8 @@ android {
         warningsAsErrors = true
         // New library and Android versions come out all the time and shouldn't break the build.
         disable += listOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "OldTargetApi")
+        // The release is for phones; leaving out computer chips keeps the download small.
+        disable += "ChromeOsAbiSupport"
     }
 }
 
