@@ -188,9 +188,10 @@ class AppModel(
         if (sentences.isEmpty()) return change { library -> library.update(id) { it.copy(error = "There's no text here to read.") } }
         if (now.currentId != id) reader.stop()
         mutableState.update { it.copy(currentId = id, sentences = sentences) }
-        if (audio?.activate() == false) {
+        if (!canPlay()) {
             reader.stop()
-            return report("Your phone is using its sound for something else, such as a call. Try again afterwards.")
+            audio?.deactivate()
+            return
         }
         // Undispatched, so a stop straight afterwards can't be overtaken by the reading it should end.
         scope.launch(start = CoroutineStart.UNDISPATCHED) { reader.read(item.text, now.engine, now.voice, now.speed, from ?: item.position) }
@@ -205,7 +206,13 @@ class AppModel(
         if (now.isPlaying || id in now.loading) return
         if (now.reading.phase != Phase.PAUSED) return open(id)
         if (voiceChangedWhilePaused) return play(id, now.reading.index)
-        if (audio?.activate() != false) reader.resume()
+        if (canPlay()) reader.resume()
+    }
+
+    private fun canPlay(): Boolean {
+        if (audio?.activate() != false) return true
+        report("Your phone is using its sound for something else, such as a call. Try again afterwards.")
+        return false
     }
 
     fun skip(step: Int) = jump(now.reading.index + step)

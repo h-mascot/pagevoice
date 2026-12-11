@@ -7,7 +7,7 @@ Save an article or scan a page, then listen, even with the screen locked.
   Many apps also offer **Listen** when you select text.
 - **Scan.** Tap **+ → Scan pages** to photograph one or more pages, or **Choose photos**. The text is
   recognised on the phone and read out straight away.
-- **Listen.** The spoken word is highlighted. Pause, skip by sentence, tap any sentence to jump to it, and
+- **Listen.** The spoken word is highlighted, if your phone's voice reports its words. Pause, skip by sentence, tap any sentence to jump to it, and
   set the speed from 0.5× to 3×. The lock screen, notification and headphone buttons work too.
 - **List.** Items remember where you stopped and play one after another.
 

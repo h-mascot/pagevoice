@@ -80,7 +80,7 @@ class AudioControls(private val context: Context, private val model: AppModel, s
     }
 
     override fun deactivate() {
-        if (hasFocus) audioManager.abandonAudioFocusRequest(focus)
+        audioManager.abandonAudioFocusRequest(focus)
         hasFocus = false
         pausedByInterruption = false
         if (!isActive) return
@@ -104,6 +104,8 @@ class AudioControls(private val context: Context, private val model: AppModel, s
                 model.pause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                // Asking again before playing anything else is what keeps the next item quiet during a call.
+                hasFocus = false
                 pausedByInterruption = pausedByInterruption || model.state.value.isPlaying
                 model.pause()
             }

@@ -154,7 +154,9 @@ class ListeningTest {
         val call = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setOnAudioFocusChangeListener {}.build()
         assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(call))
         waitFor("the call to pause it") { now.reading.phase == Phase.PAUSED }
+        val paused = now.reading
         Thread.sleep(1000)
+        assertEquals(paused, now.reading)
         audio.abandonAudioFocusRequest(call)
         waitFor("reading to continue") { now.isPlaying }
         waitFor("the next sentence") { now.reading.index >= 1 }

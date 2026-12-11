@@ -303,6 +303,25 @@ class AppModelTest {
     }
 
     @Test
+    fun `a call that starts while the next item is loading keeps it quiet`() = runTest {
+        val url = "https://example.com/story"
+        pages[url] = LoadedText("Story", "Fetched text.")
+        val phone = FakePlayer()
+        val model = model(phone)
+        val item = model.addText(url)!!
+        model.open(item.id)
+        audio.isActive = true
+        audio.isBusy = true
+        runCurrent()
+        assertEquals(emptyList<String>(), phone.spoken)
+        assertFalse(audio.isActive)
+        audio.isBusy = false
+        model.resume()
+        runCurrent()
+        assertEquals(listOf("Fetched text."), phone.spoken)
+    }
+
+    @Test
     fun `deleting the item being read stops it`() = runTest {
         val phone = FakePlayer(holds = true)
         val model = model(phone)
