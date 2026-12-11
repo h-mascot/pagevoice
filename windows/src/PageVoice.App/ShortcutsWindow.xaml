@@ -1,0 +1,18 @@
+<Window x:Class="PageVoice.App.ShortcutsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PageVoice Shortcuts" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13" Icon="app.ico">
+  <StackPanel Margin="20">
+    <DockPanel Margin="0,0,0,12">
+      <Button x:Name="SelectionButton" DockPanel.Dock="Right" Width="180" Height="30" Click="OnRecordSelection" AutomationProperties.Name="Shortcut for reading selected text" />
+      <TextBlock Text="Read selected text" VerticalAlignment="Center" />
+    </DockPanel>
+    <DockPanel Margin="0,0,0,12">
+      <Button x:Name="RegionButton" DockPanel.Dock="Right" Width="180" Height="30" Click="OnRecordRegion" AutomationProperties.Name="Shortcut for reading a screen region" />
+      <TextBlock Text="Read text in a screen region" VerticalAlignment="Center" />
+    </DockPanel>
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" MinHeight="34" />
+    <Button Content="Restore Defaults" HorizontalAlignment="Right" Padding="12,4" Margin="0,8,0,0" Click="OnRestoreDefaults" />
+  </StackPanel>
+</Window>

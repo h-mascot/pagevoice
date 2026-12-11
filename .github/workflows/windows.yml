@@ -1,0 +1,48 @@
+name: Windows App
+
+on:
+  push:
+    paths: ["windows/**", "rules/**", ".github/workflows/windows.yml"]
+  pull_request:
+    paths: ["windows/**", "rules/**", ".github/workflows/windows.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Logic tests
+        run: dotnet test windows/tests/PageVoice.Core.Tests
+      # GitHub's machines have no sound card. Without this virtual one the playback tests are skipped.
+      - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a
+        continue-on-error: true
+      - name: Windows tests
+        run: dotnet test windows/tests/PageVoice.App.Tests --logger "console;verbosity=normal" --blame-hang-timeout 3m
+        env:
+          PAGEVOICE_SCREENSHOTS: ${{ github.workspace }}/screenshots
+      - name: Build the zip
+        shell: pwsh
+        run: windows/scripts/build-app.ps1
+      - name: The packaged app starts and keeps running
+        shell: pwsh
+        run: |
+          $app = Start-Process windows/dist/PageVoice/PageVoice.exe -PassThru
+          Start-Sleep 8
+          if ($app.HasExited) { throw "PageVoice exited with code $($app.ExitCode)" }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PageVoice-windows-x64
+          path: windows/dist/*.zip

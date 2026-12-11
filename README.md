@@ -39,6 +39,13 @@ the screen and hear the text in it (on-device OCR). The built-in macOS voice
 by default, with Edge TTS and Kokoro as options, and a floating mini-player.
 See [macos/README.md](macos/README.md) to build and install it.
 
+## PageVoice for Windows
+
+The same idea for Windows 10 and 11, as a tray app: `Ctrl+Alt+R` reads the text
+selected in any app, and `Ctrl+Alt+O` reads the text in a box you drag on the
+screen (on-device OCR). The built-in Windows voice by default, with Edge TTS
+and Kokoro as options. See [windows/README.md](windows/README.md).
+
 ## Installation
 
 ### Method 1: Load Unpacked (Developer Mode)
@@ -203,7 +210,8 @@ pagevoice/
 ├── PRIVACY.md          # Privacy policy (linked from store listing)
 ├── LICENSE             # MIT
 ├── docs/               # store-listing.md, kokoro-setup.md
-└── macos/              # PageVoice for Mac (Swift menu-bar app) — see macos/README.md
+├── macos/              # PageVoice for Mac (Swift menu-bar app) — see macos/README.md
+└── windows/            # PageVoice for Windows (.NET tray app) — see windows/README.md
 ```
 
 ## Troubleshooting

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>PageVoice</AssemblyName>
+    <RootNamespace>PageVoice.App</RootNamespace>
+    <Product>PageVoice</Product>
+    <AssemblyTitle>PageVoice</AssemblyTitle>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- WPF needs per-monitor DPI in the manifest, which Windows Forms warns about. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="PageVoice.Core" />
+    <InternalsVisibleTo Include="PageVoice.App.Tests" />
+    <Resource Include="app.ico" />
+    <ProjectReference Include="../PageVoice.Core/PageVoice.Core.csproj" />
+  </ItemGroup>
+</Project>

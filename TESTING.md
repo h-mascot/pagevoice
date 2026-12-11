@@ -10,6 +10,10 @@ npm test                           # node --test, no dependencies (Node >= 20)
 bash scripts/ctrl-gate-runner.sh   # syntax checks + unit tests; this IS CI (.github/workflows/ctrl.yml)
 ```
 
+The desktop apps have their own checks: see [macos/README.md](macos/README.md#development)
+and [windows/README.md](windows/README.md#development). `.github/workflows/macos.yml` and
+`windows.yml` run them on every change to those folders.
+
 ## Pattern
 
 - **Colocated:** `name.test.js` next to the source it covers — `lib/pv-queue.test.js`,
