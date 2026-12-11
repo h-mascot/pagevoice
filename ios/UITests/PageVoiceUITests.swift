@@ -28,6 +28,7 @@ final class PageVoiceUITests: XCTestCase {
             screenshot("2-player-\(shot)")
             usleep(400_000)
         }
+        app.buttons["forward.end.fill"].tap()
         pause.tap()
         XCTAssertTrue(play.waitForExistence(timeout: 5))
         app.buttons["backward.end.fill"].tap()
