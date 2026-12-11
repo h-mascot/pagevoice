@@ -58,15 +58,15 @@ public class AppTests
     {
         using var controller = new AppController(Desktop.NewSettings());
         controller.Start();
-        using var app = await Desktop.ShowTextApp("Text inside the box.");
-        var box = (Forms.TextBox)app.Controls[0];
-        box.Font = new System.Drawing.Font("Segoe UI", 18);
-        box.Select(0, 0);
+        using var app = await Desktop.ShowTextApp("");
+        var label = new Forms.Label { Text = "Text inside the box.", Font = new System.Drawing.Font("Segoe UI", 18), Dock = Forms.DockStyle.Fill, BackColor = System.Drawing.Color.White };
+        app.Controls.Add(label);
+        label.BringToFront();
         app.Refresh();
         await Task.Delay(300);
         Desktop.Press(Control, Alt, O);
         await Task.Delay(500);
-        var area = box.RectangleToScreen(box.ClientRectangle);
+        var area = label.RectangleToScreen(label.ClientRectangle);
         await Desktop.Drag(area.Left + 1, area.Top + 1, area.Left + 350, area.Top + 60);
         Assert.True(await Desktop.Until(() => controller.Reader.State.Sentence == "Text inside the box."), controller.Reader.State.ToString());
     });

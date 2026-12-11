@@ -65,8 +65,8 @@ internal static partial class Desktop
         var form = new Forms.Form { Text = "Another app", Width = 600, Height = 200, StartPosition = Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(40, 40), TopMost = true };
         form.Controls.Add(box);
         form.Show();
-        // Windows only lets a process take the foreground after it received input.
-        Press(0x12);
+        // Windows only lets a process take the foreground after some input. The unassigned key stops Alt opening a menu.
+        Press(0x12, 0xE8);
         Native.SetForegroundWindow(form.Handle);
         form.Activate();
         box.Focus();

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Media.Core;
+using Windows.Media.Devices;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
 
@@ -16,6 +17,8 @@ internal sealed class MediaClipOutput : IClipOutput
 
     public async Task PlayAsync(SpeechClip clip, Action onStarted, Action<double> onTime, CancellationToken cancel)
     {
+        if (string.IsNullOrEmpty(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)))
+            throw new IOException("Windows has no sound output. Connect speakers or headphones and try again.");
         using var stream = new InMemoryRandomAccessStream();
         await stream.WriteAsync(clip.Audio.AsBuffer()).AsTask(cancel);
         stream.Seek(0);
