@@ -143,7 +143,7 @@ final class AppModelTests: XCTestCase {
     func testASharedLinkIsFetchedAndPlaysWhenItArrives() async throws {
         let url = URL(string: "https://example.com/story")!
         pages[url] = .success(LoadedText(title: "Story", text: "Fetched text."))
-        let item = LibraryItem(title: "example.com", url: url, text: "")
+        let item = SavedItem(title: "example.com", url: url, text: "")
         try inbox.add(item)
         let model = makeModel()
         model.collectShared()

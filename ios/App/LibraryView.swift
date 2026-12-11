@@ -100,7 +100,7 @@ struct LibraryView: View {
 
 private struct LibraryRow: View {
     @EnvironmentObject private var model: AppModel
-    let item: LibraryItem
+    let item: SavedItem
 
     var body: some View {
         HStack(spacing: 12) {

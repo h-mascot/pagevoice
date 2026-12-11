@@ -397,7 +397,7 @@ await h.check("reading can start part-way and reports positions in the whole tex
 print("Listening list")
 let day = Date(timeIntervalSince1970: 1_760_000_000)
 h.check("items play in the order they were added, skipping finished ones") {
-    let a = LibraryItem(title: "A", text: "a", addedAt: day), b = LibraryItem(title: "B", text: "b", addedAt: day), c = LibraryItem(title: "C", text: "c", addedAt: day)
+    let a = SavedItem(title: "A", text: "a", addedAt: day), b = SavedItem(title: "B", text: "b", addedAt: day), c = SavedItem(title: "C", text: "c", addedAt: day)
     var library = Library()
     for item in [a, b, c] { library.add(item) }
     h.expectEqual(library.next(after: a.id)?.title, "B")
@@ -409,7 +409,7 @@ h.check("items play in the order they were added, skipping finished ones") {
     h.expectEqual(library.items.map(\.title), ["A", "B"])
 }
 h.check("a position is remembered and finishing starts over next time") {
-    let item = LibraryItem(title: "A", text: "One. Two.", addedAt: day)
+    let item = SavedItem(title: "A", text: "One. Two.", addedAt: day)
     var library = Library()
     library.add(item)
     library.setPosition(1, for: item.id)
@@ -421,7 +421,7 @@ h.check("a position is remembered and finishing starts over next time") {
     h.expectEqual(library[item.id]?.finished, false)
 }
 h.check("the same item is never added twice") {
-    let item = LibraryItem(title: "A", text: "a", addedAt: day)
+    let item = SavedItem(title: "A", text: "a", addedAt: day)
     var library = Library()
     library.add(item)
     library.add(item)
@@ -433,7 +433,7 @@ h.check("the list survives a restart and a damaged file is set aside, not lost")
     let file = LibraryFile(folder: folder)
     h.expectEqual(file.load(), Library())
     var library = Library()
-    library.add(LibraryItem(title: "A", url: URL(string: "https://example.com/a"), text: "One.", addedAt: day))
+    library.add(SavedItem(title: "A", url: URL(string: "https://example.com/a"), text: "One.", addedAt: day))
     try file.save(library)
     h.expectEqual(LibraryFile(folder: folder).load(), library)
     try Data("{broken".utf8).write(to: folder.appendingPathComponent("library.json"))
@@ -448,8 +448,8 @@ h.check("shared items wait in the inbox in order, with their PDF, and are collec
     let source = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
     try Data([1, 2]).write(to: source)
     defer { try? FileManager.default.removeItem(at: source) }
-    try inbox.add(LibraryItem(title: "Second", text: "b", addedAt: day.addingTimeInterval(5)))
-    try inbox.add(LibraryItem(title: "First", text: "", addedAt: day), pdf: source)
+    try inbox.add(SavedItem(title: "Second", text: "b", addedAt: day.addingTimeInterval(5)))
+    try inbox.add(SavedItem(title: "First", text: "", addedAt: day), pdf: source)
     try Data("junk".utf8).write(to: folder.appendingPathComponent("junk.json"))
     let collected = inbox.collect()
     h.expectEqual(collected.map(\.title), ["First", "Second"])

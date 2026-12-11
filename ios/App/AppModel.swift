@@ -36,7 +36,7 @@ final class AppModel: ObservableObject {
         reader.onUpdate = { [weak self] in self?.readerChanged($0) }
     }
 
-    var current: LibraryItem? { currentID.flatMap { library[$0] } }
+    var current: SavedItem? { currentID.flatMap { library[$0] } }
     var isPlaying: Bool { update.phase == .playing || update.phase == .loading }
 
     // MARK: Adding
@@ -49,11 +49,11 @@ final class AppModel: ObservableObject {
     func add(text raw: String) {
         switch SharedText.parse(raw) {
         case .link(let url, let caption)?:
-            let item = LibraryItem(title: caption ?? url.host() ?? "Link", url: url, text: "")
+            let item = SavedItem(title: caption ?? url.host() ?? "Link", url: url, text: "")
             add(item)
             load(item.id)
         case .text(let text)?:
-            add(LibraryItem(title: title(fromText: text), text: text))
+            add(SavedItem(title: title(fromText: text), text: text))
         case nil:
             problem = "There's no text to add."
         }
@@ -63,7 +63,7 @@ final class AppModel: ObservableObject {
         let allowed = pdf.startAccessingSecurityScopedResource()
         defer { if allowed { pdf.stopAccessingSecurityScopedResource() } }
         do {
-            add(LibraryItem(title: title(fromFileName: pdf.lastPathComponent), text: try await readPDF(at: pdf)))
+            add(SavedItem(title: title(fromFileName: pdf.lastPathComponent), text: try await readPDF(at: pdf)))
         } catch { problem = error.localizedDescription }
     }
 
@@ -74,7 +74,7 @@ final class AppModel: ObservableObject {
         defer { isScanning = false }
         do {
             let text = try await recognizeScans(scans)
-            let item = LibraryItem(title: title(fromText: text), text: text)
+            let item = SavedItem(title: title(fromText: text), text: text)
             add(item)
             open(item.id)
             showsPlayer = true
@@ -87,7 +87,7 @@ final class AppModel: ObservableObject {
         change { $0.remove(id) }
     }
 
-    private func add(_ item: LibraryItem) { change { $0.add(item) } }
+    private func add(_ item: SavedItem) { change { $0.add(item) } }
 
     private func change(_ edit: (inout Library) -> Void) {
         edit(&library)
@@ -236,8 +236,8 @@ final class AppModel: ObservableObject {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let suite = "sample.\(UUID().uuidString)"
         let model = AppModel(folder: folder, inbox: SharedFolder.inbox, defaults: UserDefaults(suiteName: suite)!)
-        model.add(LibraryItem(title: "Why we listen", url: URL(string: "https://example.com/listen"), text: "Reading asks for your eyes. Listening gives them back. You can cook, walk or rest while the words carry on. This is the last sentence."))
-        model.add(LibraryItem(title: "A second piece", text: "The next item starts by itself. Then the list is done."))
+        model.add(SavedItem(title: "Why we listen", url: URL(string: "https://example.com/listen"), text: "Reading asks for your eyes. Listening gives them back. You can cook, walk or rest while the words carry on. This is the last sentence."))
+        model.add(SavedItem(title: "A second piece", text: "The next item starts by itself. Then the list is done."))
         return model
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 // One thing to listen to. Links and PDFs arrive without text until the app has loaded them.
-public struct LibraryItem: Codable, Equatable, Identifiable, Sendable {
+public struct SavedItem: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var title: String
     public var url: URL?
@@ -24,18 +24,18 @@ public struct LibraryItem: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct Library: Codable, Equatable, Sendable {
-    public private(set) var items: [LibraryItem] = []
+    public private(set) var items: [SavedItem] = []
 
     public init() {}
 
-    public subscript(id: UUID) -> LibraryItem? { items.first { $0.id == id } }
+    public subscript(id: UUID) -> SavedItem? { items.first { $0.id == id } }
 
-    public mutating func add(_ item: LibraryItem) {
+    public mutating func add(_ item: SavedItem) {
         guard self[item.id] == nil else { return }
         items.append(item)
     }
 
-    public mutating func update(_ id: UUID, _ change: (inout LibraryItem) -> Void) {
+    public mutating func update(_ id: UUID, _ change: (inout SavedItem) -> Void) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         change(&items[index])
     }
@@ -56,7 +56,7 @@ public struct Library: Codable, Equatable, Sendable {
         }
     }
 
-    public func next(after id: UUID) -> LibraryItem? {
+    public func next(after id: UUID) -> SavedItem? {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
         return items[(index + 1)...].first { !$0.finished }
     }
@@ -93,7 +93,7 @@ public struct ShareInbox {
 
     public func url(forPDF name: String) -> URL { folder.appendingPathComponent(name) }
 
-    public func add(_ item: LibraryItem, pdf: URL? = nil) throws {
+    public func add(_ item: SavedItem, pdf: URL? = nil) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var item = item
         if let pdf {
@@ -104,11 +104,11 @@ public struct ShareInbox {
         try JSONEncoder().encode(item).write(to: folder.appendingPathComponent("\(item.id.uuidString).json"), options: .atomic)
     }
 
-    public func collect() -> [LibraryItem] {
+    public func collect() -> [SavedItem] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        var items: [LibraryItem] = []
+        var items: [SavedItem] = []
         for file in files where file.pathExtension == "json" {
-            if let data = try? Data(contentsOf: file), let item = try? JSONDecoder().decode(LibraryItem.self, from: data) { items.append(item) }
+            if let data = try? Data(contentsOf: file), let item = try? JSONDecoder().decode(SavedItem.self, from: data) { items.append(item) }
             try? FileManager.default.removeItem(at: file)
         }
         return items.sorted { $0.addedAt < $1.addedAt }
