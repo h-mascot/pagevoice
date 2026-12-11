@@ -113,7 +113,7 @@ final class ArticleLoader: NSObject, WKNavigationDelegate {
     private func loadPDF(_ url: URL) async throws -> LoadedText {
         let (file, _) = try await URLSession.shared.download(from: url)
         defer { try? FileManager.default.removeItem(at: file) }
-        return LoadedText(title: title(fromFileName: url.lastPathComponent), text: try await readPDF(at: file))
+        return LoadedText(title: makeTitle(fromFileName: url.lastPathComponent), text: try await readPDF(at: file))
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { isLoaded = true }

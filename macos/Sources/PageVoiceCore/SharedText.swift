@@ -28,13 +28,13 @@ public enum SharedText: Equatable {
 
 private let longestTitle = 80
 
-public func title(fromText text: String) -> String {
+public func makeTitle(fromText text: String) -> String {
     let line = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
     return shortened(line ?? "")
 }
 
 // Same rule as titleFromFilename in lib/pv-pdf.js.
-public func title(fromFileName name: String) -> String {
+public func makeTitle(fromFileName name: String) -> String {
     var base = name
     if base.lowercased().hasSuffix(".pdf") { base.removeLast(4) }
     return shortened(base.components(separatedBy: CharacterSet(charactersIn: "._- ")).filter { !$0.isEmpty }.joined(separator: " "))

@@ -53,7 +53,7 @@ final class AppModel: ObservableObject {
             add(item)
             load(item.id)
         case .text(let text)?:
-            add(SavedItem(title: title(fromText: text), text: text))
+            add(SavedItem(title: makeTitle(fromText: text), text: text))
         case nil:
             problem = "There's no text to add."
         }
@@ -63,7 +63,7 @@ final class AppModel: ObservableObject {
         let allowed = pdf.startAccessingSecurityScopedResource()
         defer { if allowed { pdf.stopAccessingSecurityScopedResource() } }
         do {
-            add(SavedItem(title: title(fromFileName: pdf.lastPathComponent), text: try await readPDF(at: pdf)))
+            add(SavedItem(title: makeTitle(fromFileName: pdf.lastPathComponent), text: try await readPDF(at: pdf)))
         } catch { problem = error.localizedDescription }
     }
 
@@ -74,7 +74,7 @@ final class AppModel: ObservableObject {
         defer { isScanning = false }
         do {
             let text = try await recognizeScans(scans)
-            let item = SavedItem(title: title(fromText: text), text: text)
+            let item = SavedItem(title: makeTitle(fromText: text), text: text)
             add(item)
             open(item.id)
             showsPlayer = true

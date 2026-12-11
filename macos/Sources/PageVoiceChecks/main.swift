@@ -472,11 +472,11 @@ h.check("a passage that mentions a web address is text to read") {
     h.expectEqual(SharedText.parse("  \n"), nil)
 }
 h.check("titles come from the first line or the file name") {
-    h.expectEqual(title(fromText: "\n  A heading \nBody text"), "A heading")
-    h.expectEqual(title(fromText: String(repeating: "word ", count: 40)).count, 80)
-    h.expectEqual(title(fromText: ""), "Untitled")
-    h.expectEqual(title(fromFileName: "my_great-book.PDF"), "my great book")
-    h.expectEqual(title(fromFileName: ".pdf"), "Untitled")
+    h.expectEqual(makeTitle(fromText: "\n  A heading \nBody text"), "A heading")
+    h.expectEqual(makeTitle(fromText: String(repeating: "word ", count: 40)).count, 80)
+    h.expectEqual(makeTitle(fromText: ""), "Untitled")
+    h.expectEqual(makeTitle(fromFileName: "my_great-book.PDF"), "my great book")
+    h.expectEqual(makeTitle(fromFileName: ".pdf"), "Untitled")
 }
 
 print("PDF text")

@@ -76,7 +76,7 @@ final class ShareViewController: UIViewController {
         if let page = provider(.propertyList), let item = try await safariPage(page) { return (item, nil) }
         if let pdf = provider(.pdf) {
             let file = try await copyFile(pdf)
-            return (SavedItem(title: title(fromFileName: pdf.suggestedName ?? file.lastPathComponent), text: ""), file)
+            return (SavedItem(title: makeTitle(fromFileName: pdf.suggestedName ?? file.lastPathComponent), text: ""), file)
         }
         let url = try await provider(.url)?.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL
         if let url, url.isFileURL { throw ShareError("PageVoice can read PDFs, web pages and text, but not this kind of file.") }
@@ -84,7 +84,7 @@ final class ShareViewController: UIViewController {
 
         switch shared.flatMap(SharedText.parse) {
         case .text(let text)? where url == nil || text.count > 200:
-            return (SavedItem(title: title(fromText: text), url: url, text: text), nil)
+            return (SavedItem(title: makeTitle(fromText: text), url: url, text: text), nil)
         case .link(let link, let caption)? where url == nil:
             return (SavedItem(title: caption ?? link.host() ?? "Link", url: link, text: ""), nil)
         default:
@@ -98,7 +98,7 @@ final class ShareViewController: UIViewController {
         guard let page = result?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any], let text = page["text"] as? String else { return nil }
         guard !text.isEmpty else { throw ShareError("There's no article on this page.") }
         let heading = page["title"] as? String ?? ""
-        return SavedItem(title: heading.isEmpty ? title(fromText: text) : heading, url: (page["url"] as? String).flatMap(URL.init(string:)), text: text)
+        return SavedItem(title: heading.isEmpty ? makeTitle(fromText: text) : heading, url: (page["url"] as? String).flatMap(URL.init(string:)), text: text)
     }
 
     // The provided file is deleted as soon as the callback returns.
