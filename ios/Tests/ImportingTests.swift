@@ -91,7 +91,11 @@ final class ImportingTests: XCTestCase {
         var words: [NSRange] = []
         let text = "Hello from PageVoice."
         let player = SystemVoicePlayer()
-        let reading = Task { try await player.play(text, voice: nil, speed: 2) { words.append($0) } }
+        let reading = Task {
+            // On a new simulator Apple's voice leaves out most words the first time it speaks, so check the second.
+            try await player.play(text, voice: nil, speed: 2) { _ in }
+            try await player.play(text, voice: nil, speed: 2) { words.append($0) }
+        }
         let timeout = Task {
             // The first speech on a new simulator can take over 30 seconds to start.
             try await Task.sleep(for: .seconds(120))
@@ -99,7 +103,6 @@ final class ImportingTests: XCTestCase {
         }
         try await reading.value
         timeout.cancel()
-        XCTAssertEqual(words.first, NSRange(location: 0, length: 5))
-        XCTAssertGreaterThanOrEqual(words.count, 3)
+        XCTAssertEqual(words.map { (text as NSString).substring(with: $0) }, ["Hello", "from", "PageVoice."])
     }
 }
