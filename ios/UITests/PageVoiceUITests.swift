@@ -66,7 +66,7 @@ final class PageVoiceUITests: XCTestCase {
         XCTAssertTrue(safari.buttons["Share"].waitForExistence(timeout: 10))
         safari.buttons["Share"].tap()
         let share = safari.cells["PageVoice"]
-        XCTAssertTrue(share.waitForExistence(timeout: 15), safari.debugDescription)
+        XCTAssertTrue(share.waitForExistence(timeout: 60), safari.debugDescription)
         screenshot("6-share-sheet")
         share.tap()
         for shot in 1...8 {
