@@ -10,7 +10,12 @@ public enum EngineID: String, CaseIterable, Codable, Sendable {
     public var displayName: String {
         switch self {
         case .edge: return "Edge TTS"
-        case .system: return "macOS voice"
+        case .system:
+            #if os(iOS)
+            return "iPhone voice"
+            #else
+            return "macOS voice"
+            #endif
         case .kokoro: return "Kokoro"
         }
     }

@@ -3,8 +3,9 @@ import PackageDescription
 
 let package = Package(
     name: "PageVoice",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
+        .library(name: "PageVoiceCore", targets: ["PageVoiceCore"]),
         .executable(name: "PageVoice", targets: ["PageVoice"]),
         .executable(name: "PageVoiceChecks", targets: ["PageVoiceChecks"]),
     ],

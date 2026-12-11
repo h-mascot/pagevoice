@@ -54,13 +54,14 @@ public final class Reader {
     private var generation = 0
     private var currentPlayer: SentencePlayer?
     private var paused = false
+    private var held: CheckedContinuation<Void, Never>?
 
     public init(players: [EngineID: SentencePlayer]) {
         self.players = players
     }
 
     @discardableResult
-    public func read(_ text: String, engine: EngineID, voice: String?, speed: Double) async -> Bool {
+    public func read(_ text: String, engine: EngineID, voice: String?, speed: Double, from start: Int = 0) async -> Bool {
         let chunks = buildSentenceChunks(text)
         guard !chunks.isEmpty else { return false }
         halt()
@@ -70,13 +71,15 @@ public final class Reader {
         var engine = players[engine] == nil ? Self.fallbackEngine : engine
         var voice = voice
         var notice: String?
-        var index = 0
+        let first = chunks.indices.contains(start) ? start : 0
+        var index = first
 
         while index < chunks.count {
+            await waitWhilePaused()
             guard token == generation, let player = players[engine] else { return true }
             currentPlayer = player
             let sentence = chunks[index].text
-            publish(ReaderUpdate(phase: index == 0 ? .loading : .playing, sentence: sentence, index: index,
+            publish(ReaderUpdate(phase: index == first ? .loading : .playing, sentence: sentence, index: index,
                                  total: chunks.count, notice: notice, engine: engine))
             if index + 1 < chunks.count {
                 player.prefetch(chunks[index + 1].text, voice: voice, speed: self.speed)
@@ -93,7 +96,7 @@ public final class Reader {
             } catch {
                 guard token == generation else { return true }
                 if engine != Self.fallbackEngine, players[Self.fallbackEngine] != nil {
-                    notice = "\(engine.displayName) unavailable — continuing with the macOS voice"
+                    notice = "\(engine.displayName) unavailable — continuing with the \(Self.fallbackEngine.displayName)"
                     engine = Self.fallbackEngine
                     voice = nil
                     continue
@@ -106,6 +109,7 @@ public final class Reader {
                 return true
             }
         }
+        await waitWhilePaused()
         guard token == generation else { return true }
         var done = state
         done.phase = .finished
@@ -131,6 +135,7 @@ public final class Reader {
         var update = state
         update.phase = .playing
         publish(update)
+        release()
     }
 
     public func togglePause() {
@@ -148,6 +153,17 @@ public final class Reader {
         currentPlayer?.stop()
         currentPlayer = nil
         for player in players.values { player.stop() }
+        release()
+    }
+
+    // A pause can land as a sentence ends, when the player has nothing left to pause.
+    private func waitWhilePaused() async {
+        if paused { await withCheckedContinuation { held = $0 } }
+    }
+
+    private func release() {
+        held?.resume()
+        held = nil
     }
 
     private func publish(_ update: ReaderUpdate) {
