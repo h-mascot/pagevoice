@@ -20,7 +20,8 @@ adb shell settings put global animator_duration_scale 0
 adb shell 'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'
 adb shell am set-debug-app --persistent com.android.chrome
 
-run() { adb shell am instrument -w "$@" "$RUNNER" | tee build/device-tests.txt; grep -q '^OK (' build/device-tests.txt; }
+# The raw output names every test: 0 passed, -2 failed, -4 skipped.
+run() { adb shell am instrument -w -r "$RUNNER" | tee build/device-tests.txt; grep -q 'OK (' build/device-tests.txt; }
 mkdir -p build
 RESULT=0
 run || RESULT=1

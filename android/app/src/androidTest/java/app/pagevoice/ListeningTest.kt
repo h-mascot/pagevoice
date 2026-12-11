@@ -1,10 +1,14 @@
 package app.pagevoice
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.PowerManager
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,8 +135,12 @@ class ListeningTest {
         waitFor("the headphone button to pause") { now.reading.phase == Phase.PAUSED }
 
         device.wakeUp()
-        Thread.sleep(1500)
-        screenshot("5-lock-screen")
+        device.executeShellCommand("wm dismiss-keyguard")
+        device.openNotification()
+        find(By.text("Why we listen"))
+        Thread.sleep(1000)
+        screenshot("5-notification")
+        device.pressBack()
         val shown = device.executeShellCommand("dumpsys activity services app.pagevoice")
         assertTrue(shown, "isForeground=true" in shown)
     }
@@ -206,9 +215,13 @@ class ListeningTest {
         val share = By.desc(java.util.regex.Pattern.compile("Share.*"))
         if (!device.hasObject(share)) find(By.desc(java.util.regex.Pattern.compile("(More options|Customize and control Google Chrome).*"))).click()
         (device.wait(Until.findObject(share), 5000) ?: find(By.textStartsWith("Share"))).click()
-        Thread.sleep(3000)
+        find(By.text("Sharing link"))
+        // The menu suggests a few apps first and lists the rest below.
+        var scrolls = 0
+        while (!device.wait(Until.hasObject(By.text("PageVoice")), 3000) && scrolls++ < 6) {
+            device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5, device.displayWidth / 2, device.displayHeight / 5, 30)
+        }
         screenshot("6-share-menu")
-        if (!device.hasObject(By.text("PageVoice"))) device.wait(Until.findObject(By.text("More")), 5000)?.click()
         find(By.text("PageVoice")).click()
         find(By.text("Saved to PageVoice"))
         screenshot("7-saved")
@@ -216,6 +229,51 @@ class ListeningTest {
         waitFor("the article to be read aloud", 60) { now.reading.word != null }
         assertTrue(now.sentences.first(), now.sentences.first().startsWith("The harbour wakes slowly"))
         screenshot("8-shared-article-playing")
+    }
+
+    @Test
+    fun aSharedPdfIsCopiedReadAndCleanedUp() {
+        val downloads = context.contentResolver
+        val file = downloads.insert(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "harbour_report.pdf")
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            },
+        )!!
+        try {
+            val document = PdfDocument()
+            val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+            page.canvas.drawText("The harbour report is short and clear.", 60f, 100f, Paint().apply { textSize = 14f })
+            document.finishPage(page)
+            downloads.openOutputStream(file)!!.use(document::writeTo)
+            document.close()
+            share("application/pdf") { putExtra(Intent.EXTRA_STREAM, file) }
+            find(By.text("Saved to PageVoice"))
+            waitFor("the PDF's text") { now.library.items.singleOrNull()?.text == "The harbour report is short and clear." }
+            assertTrue(now.library.items[0].title, now.library.items[0].title.startsWith("harbour report"))
+            waitFor("the copy to be deleted") { app.model.pdfFolder.list().orEmpty().isEmpty() }
+        } finally {
+            downloads.delete(file, null, null)
+        }
+    }
+
+    // Skipped, not failed, when Microsoft can't be reached: that says nothing about a change to the app.
+    @Test
+    fun edgeReadsAndReportsWords() {
+        launch()
+        onMain { app.model.setEngine(EngineId.EDGE) }
+        play()
+        waitFor("the first words", 60) { now.reading.word != null }
+        waitFor("the third sentence", 60) { now.reading.index >= 2 || now.reading.notice != null }
+        assumeTrue("Edge TTS couldn't be reached", now.reading.notice == null)
+        onMain { app.model.pause() }
+        val paused = now.reading
+        Thread.sleep(1500)
+        assertEquals(paused, now.reading)
+        onMain { app.model.resume() }
+        waitFor("the fifth sentence", 60) { now.reading.index >= 4 }
+        assertEquals(null, now.reading.notice)
     }
 
     private fun share(type: String, change: Intent.() -> Unit) {
