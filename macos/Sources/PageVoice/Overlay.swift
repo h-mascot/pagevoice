@@ -23,11 +23,13 @@ struct OverlayView: View {
                 Text(message)
                     .font(.system(size: 13, weight: .medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
             } else {
                 if let notice = model.update.notice {
                     Label(notice, systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
                 }
                 sentence
                 controls
@@ -36,6 +38,8 @@ struct OverlayView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(width: 480)
+        // Behind everything: anywhere that isn't a button drags the overlay.
+        .background(WindowDragArea())
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12)))
     }
@@ -52,6 +56,7 @@ struct OverlayView: View {
         .font(.system(size: 14))
         .lineLimit(3)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .allowsHitTesting(false)
     }
 
     private var highlighted: AttributedString {
@@ -100,6 +105,19 @@ struct OverlayView: View {
     }
 }
 
+/// Drags the window it sits in. SwiftUI's hosting view swallows mouse-downs, so the panel's
+/// isMovableByWindowBackground alone never fires; this view starts the drag itself.
+struct WindowDragArea: NSViewRepresentable {
+    final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    }
+
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
@@ -113,9 +131,12 @@ final class OverlayPanel: NSPanel {
 final class OverlayController {
     let model = OverlayModel()
     private let panel: OverlayPanel
+    private let settings: AppSettings
     private var hideWork: DispatchWorkItem?
+    private var moveObserver: NSObjectProtocol?
 
-    init() {
+    init(settings: AppSettings) {
+        self.settings = settings
         panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 90),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isFloatingPanel = true
@@ -127,6 +148,23 @@ final class OverlayController {
         panel.hasShadow = true
         panel.isMovableByWindowBackground = true
         panel.contentView = FirstMouseHostingView(rootView: OverlayView(model: model))
+        // Remember where the user drags it. Only moves made with the mouse held down count, so
+        // our own placement (default spot, clamping onto a screen) is never saved as a choice.
+        moveObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: panel, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, NSEvent.pressedMouseButtons & 1 != 0 else { return }
+                self.settings.overlayOrigin = self.panel.frame.origin
+            }
+        }
+    }
+
+    /// Forget the dragged-to position and go back to bottom-centre.
+    func resetPosition() {
+        settings.overlayOrigin = nil
+        guard panel.isVisible else { return }
+        panel.setFrameOrigin(placement(for: panel.frame.size))
     }
 
     func show(_ update: ReaderUpdate) {
@@ -168,13 +206,21 @@ final class OverlayController {
         guard let content = panel.contentView else { return }
         content.layoutSubtreeIfNeeded()
         let size = content.fittingSize
-        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
-        guard let frame = screen?.visibleFrame else { return }
-        let origin = NSPoint(x: frame.midX - size.width / 2, y: frame.minY + 72)
-        if !panel.isVisible || panel.frame.size != size {
-            panel.setFrame(NSRect(origin: panel.isVisible ? NSPoint(x: panel.frame.minX, y: panel.frame.minY) : origin, size: size), display: true)
+        if !panel.isVisible {
+            panel.setFrame(NSRect(origin: placement(for: size), size: size), display: true)
+        } else if panel.frame.size != size {
+            panel.setFrame(NSRect(origin: panel.frame.origin, size: size), display: true)
         }
         panel.orderFrontRegardless()
+    }
+
+    /// The saved spot if it's still on a connected screen, else bottom-centre of the screen the
+    /// pointer is on.
+    private func placement(for size: NSSize) -> NSPoint {
+        let pointerScreen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+        let fallback = pointerScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        return OverlayPlacement.origin(saved: settings.overlayOrigin, size: size,
+                                       screens: NSScreen.screens.map(\.visibleFrame), fallback: fallback)
     }
 
     private func scheduleHide(after seconds: TimeInterval) {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import PageVoiceCore
 
@@ -325,6 +326,58 @@ await h.check("empty text reports nothing to read") {
     let reader = Reader(players: [.system: FakePlayer()])
     let started = await reader.read("  ", engine: .system, voice: nil, speed: 1)
     h.expect(!started)
+}
+
+print("Overlay placement")
+let mainScreen = CGRect(x: 0, y: 0, width: 1440, height: 875)
+let rightScreen = CGRect(x: 1440, y: 0, width: 1920, height: 1055)
+let pill = CGSize(width: 480, height: 90)
+h.check("with no saved spot the overlay sits bottom-centre of the fallback screen") {
+    h.expectEqual(OverlayPlacement.origin(saved: nil, size: pill, screens: [mainScreen], fallback: mainScreen),
+                  CGPoint(x: 480, y: 72))
+}
+h.check("a saved spot fully on a screen is used as-is") {
+    let spot = CGPoint(x: 100, y: 700)
+    h.expectEqual(OverlayPlacement.origin(saved: spot, size: pill, screens: [mainScreen, rightScreen], fallback: mainScreen), spot)
+    let onRight = CGPoint(x: 2000, y: 500)
+    h.expectEqual(OverlayPlacement.origin(saved: onRight, size: pill, screens: [mainScreen, rightScreen], fallback: mainScreen), onRight)
+}
+h.check("a saved spot hanging off an edge is pulled back fully onto that screen") {
+    h.expectEqual(OverlayPlacement.origin(saved: CGPoint(x: 1200, y: 850), size: pill, screens: [mainScreen], fallback: mainScreen),
+                  CGPoint(x: 960, y: 785))
+    h.expectEqual(OverlayPlacement.origin(saved: CGPoint(x: -100, y: -40), size: pill, screens: [mainScreen], fallback: mainScreen),
+                  CGPoint(x: 0, y: 0))
+}
+h.check("straddling two screens, the overlay goes to the one holding most of it") {
+    // 380 of 480 points on the right screen.
+    h.expectEqual(OverlayPlacement.origin(saved: CGPoint(x: 1340, y: 300), size: pill, screens: [mainScreen, rightScreen], fallback: mainScreen),
+                  CGPoint(x: 1440, y: 300))
+}
+h.check("a spot on an unplugged display falls back to the default spot") {
+    h.expectEqual(OverlayPlacement.origin(saved: CGPoint(x: 2000, y: 500), size: pill, screens: [mainScreen], fallback: mainScreen),
+                  CGPoint(x: 480, y: 72))
+    h.expectEqual(OverlayPlacement.origin(saved: CGPoint(x: 0, y: 0), size: pill, screens: [], fallback: mainScreen),
+                  CGPoint(x: 480, y: 72))
+}
+h.check("an overlay bigger than the screen is pinned to its bottom-left") {
+    let tiny = CGRect(x: 0, y: 0, width: 300, height: 60)
+    h.expectEqual(OverlayPlacement.origin(saved: CGPoint(x: 10, y: 10), size: pill, screens: [tiny], fallback: tiny),
+                  CGPoint(x: 0, y: 0))
+}
+h.check("the dragged-to spot persists, can be cleared, and junk is ignored") {
+    let suite = "pagevoice.checks.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let s = AppSettings(defaults: defaults)
+    h.expectEqual(s.overlayOrigin, nil)
+    s.overlayOrigin = CGPoint(x: 1600.5, y: -20)
+    h.expectEqual(AppSettings(defaults: UserDefaults(suiteName: suite)!).overlayOrigin, CGPoint(x: 1600.5, y: -20))
+    s.overlayOrigin = nil
+    h.expectEqual(s.overlayOrigin, nil)
+    defaults.set([1.0], forKey: "overlay.origin")
+    h.expectEqual(s.overlayOrigin, nil)
+    defaults.set("garbage", forKey: "overlay.origin")
+    h.expectEqual(s.overlayOrigin, nil)
 }
 
 h.finish()

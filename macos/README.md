@@ -12,6 +12,10 @@ While it reads, a small pill floats at the bottom of the screen with the current
 word being spoken is highlighted), play/pause, stop, speed and close. It never takes focus from
 the app you're in and hides itself when reading ends.
 
+Drag the pill by any part that isn't a button to put it anywhere, on any display. It reopens where
+you left it; if that display is gone it goes back to bottom-centre. **Reset Player Position** in
+the menu (shown once you've moved it) puts it back there too.
+
 ## Voices
 
 | Engine | Notes |
