@@ -105,6 +105,13 @@ internal sealed class AppController : IDisposable
         else StartReading(text);
     });
 
+    private async void ReadRegionFromMenu()
+    {
+        // Gives the menu time to fade, or it would be part of the frozen screen.
+        await Task.Delay(250);
+        await ReadRegionAsync();
+    }
+
     internal void ReadClipboard()
     {
         var text = _clipboard.GetText();
@@ -169,7 +176,7 @@ internal sealed class AppController : IDisposable
         _menu.Items.Clear();
         // Opening this menu takes focus from the app, so reading a selection only works from the keyboard.
         _menu.Items.Add(new Forms.ToolStripMenuItem($"Select text, then press {Label(ShortcutAction.ReadSelection)}") { Enabled = false });
-        _menu.Items.Add(Item($"Read Screen Region\t{Label(ShortcutAction.ReadRegion)}", () => _ = ReadRegionAsync()));
+        _menu.Items.Add(Item($"Read Screen Region\t{Label(ShortcutAction.ReadRegion)}", ReadRegionFromMenu));
         _menu.Items.Add(Item("Read Clipboard", ReadClipboard));
         if (_reader.IsActive)
         {

@@ -100,6 +100,53 @@ public class AppTests
     });
 
     [Fact]
+    public Task WhenKokoroIsNotRunningTheWindowsVoiceTakesOver() => Desktop.Run(async () =>
+    {
+        var settings = Desktop.NewSettings();
+        settings.Engine = EngineId.Kokoro;
+        using var controller = new AppController(settings, new SilentSpeakers());
+        controller.Start();
+        Forms.Clipboard.SetText("Still reading.");
+        controller.ReadClipboard();
+        Assert.True(await Desktop.Until(() => controller.Reader.State is { Phase: ReaderPhase.Playing, Word: not null }, 10000), controller.Reader.State.ToString());
+        Assert.Equal("Still reading.", controller.Reader.State.Sentence);
+        Assert.Equal("Kokoro unavailable — continuing with the Windows voice", controller.Player.NoticeText.Text);
+    });
+
+    [Fact]
+    public Task AShortcutIsRecordedFromTheKeyboardAndWorksStraightAway() => Desktop.Run(async () =>
+    {
+        const ushort k = 0x4B, escape = 0x1B;
+        var settings = Desktop.NewSettings();
+        using var hotkeys = new HotkeyCenter();
+        var pressed = 0;
+        IReadOnlySet<ShortcutAction> Apply()
+        {
+            hotkeys.Register(1, settings.ReadSelectionHotkey, () => pressed++);
+            return new HashSet<ShortcutAction>();
+        }
+        var window = new ShortcutsWindow(settings, hotkeys, Apply);
+        window.Show();
+        var handle = new WindowInteropHelper(window).Handle;
+        Desktop.Press(0x12, 0xE8);
+        Native.SetForegroundWindow(handle);
+        Assert.True(await Desktop.Until(() => window.IsActive));
+
+        window.Record(ShortcutAction.ReadSelection);
+        Desktop.Press(escape);
+        await Task.Delay(200);
+        Assert.Equal(Hotkey.DefaultReadSelection, settings.ReadSelectionHotkey);
+
+        window.Record(ShortcutAction.ReadSelection);
+        Desktop.Press(Control, Alt, k);
+        Assert.True(await Desktop.Until(() => settings.ReadSelectionHotkey.ToString() == "Ctrl+Alt+K"), window.StatusText.Text);
+        Assert.Equal(0, pressed);
+        Desktop.Press(Control, Alt, k);
+        Assert.True(await Desktop.Until(() => pressed == 1));
+        window.Close();
+    });
+
+    [Fact]
     public Task MenuChoicesAreSaved() => Desktop.Run(() =>
     {
         var settings = Desktop.NewSettings();
