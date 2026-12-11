@@ -20,15 +20,20 @@ final class PageVoiceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Why we listen"].waitForExistence(timeout: 10))
         screenshot("1-list")
         app.staticTexts["Why we listen"].tap()
-        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Reading asks for your eyes."].exists || app.staticTexts["Reading asks for your eyes."].exists)
-        sleep(1)
-        screenshot("2-player")
-        app.buttons["Pause"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
-        app.buttons["Next sentence"].tap()
-        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
-        app.buttons["Pause"].firstMatch.tap()
+        // The mini player behind the sheet has its own Play and Pause, so use the big ones' symbols.
+        let pause = app.buttons["pause.circle.fill"], play = app.buttons["play.circle.fill"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Reading asks for your eyes."].exists)
+        for shot in 1...6 {
+            screenshot("2-player-\(shot)")
+            usleep(400_000)
+        }
+        pause.tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        app.buttons["backward.end.fill"].tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
         app.buttons["Close"].tap()
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5))
         screenshot("3-mini-player")
@@ -40,7 +45,7 @@ final class PageVoiceUITests: XCTestCase {
         app.buttons["Paste Text or a Link"].tap()
         let editor = app.textViews["text to add"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        editor.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         editor.typeText("Typed by hand. Read aloud.")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Typed by hand. Read aloud."].waitForExistence(timeout: 5))
@@ -57,12 +62,9 @@ final class PageVoiceUITests: XCTestCase {
         XCTAssertTrue(safari.staticTexts["A quiet harbour"].waitForExistence(timeout: 30))
         for name in ["Continue", "Not Now", "Close"] where safari.buttons[name].exists { safari.buttons[name].tap() }
         screenshot("5-safari")
-        if safari.buttons["ShareButton"].exists { safari.buttons["ShareButton"].tap() }
-        else if safari.buttons["Share"].exists { safari.buttons["Share"].tap() }
-        else {
-            safari.buttons["MoreMenuButton"].tap()
-            safari.buttons["Share"].firstMatch.tap()
-        }
+        safari.buttons["More"].tap()
+        XCTAssertTrue(safari.buttons["Share"].waitForExistence(timeout: 10))
+        safari.buttons["Share"].tap()
         let share = safari.cells["PageVoice"]
         XCTAssertTrue(share.waitForExistence(timeout: 15), safari.debugDescription)
         screenshot("6-share-sheet")
@@ -74,7 +76,7 @@ final class PageVoiceUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["A quiet harbour"].waitForExistence(timeout: 10))
         app.staticTexts["A quiet harbour"].tap()
-        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["pause.circle.fill"].waitForExistence(timeout: 10))
         sleep(1)
         screenshot("8-shared-article-playing")
     }

@@ -33,8 +33,9 @@ analytics, no telemetry — text goes only to the engine the user picks.
 - [x] Windows port
 
 ### Phase 3 — mobile
-- [ ] Share-sheet ingestion on iOS / Android
-- [ ] Camera scan → read
+- [x] iPhone: share-sheet ingestion
+- [x] iPhone: camera scan → read
+- [ ] Android: share-sheet ingestion and camera scan
 
 ### Phase 4 — the business layer
 - [ ] Cross-device sync of queue / position / voice picks

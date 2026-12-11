@@ -130,10 +130,13 @@ private struct AddTextView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         NavigationStack {
             TextEditor(text: $text)
+                .focused($isTyping)
+                .onAppear { isTyping = true }
                 .accessibilityIdentifier("text to add")
                 .padding(.horizontal)
                 .overlay(alignment: .topLeading) {

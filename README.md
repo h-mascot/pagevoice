@@ -46,6 +46,13 @@ selected in any app, and `Ctrl+Alt+O` reads the text in a box you drag on the
 screen (on-device OCR). The built-in Windows voice by default, with Edge TTS
 and Kokoro as options. See [windows/README.md](windows/README.md).
 
+## PageVoice for iPhone
+
+Share an article, a PDF or selected text to PageVoice, or scan a page with the
+camera, then listen with the screen locked. The built-in iPhone voice by
+default, with Edge TTS as an option. See [ios/README.md](ios/README.md) for how
+to put it on a phone.
+
 ## Installation
 
 ### Method 1: Load Unpacked (Developer Mode)
@@ -211,6 +218,7 @@ pagevoice/
 ├── LICENSE             # MIT
 ├── docs/               # store-listing.md, kokoro-setup.md
 ├── macos/              # PageVoice for Mac (Swift menu-bar app) — see macos/README.md
+├── ios/                # PageVoice for iPhone (SwiftUI app + share button) — see ios/README.md
 └── windows/            # PageVoice for Windows (.NET tray app) — see windows/README.md
 ```
 

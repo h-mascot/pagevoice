@@ -23,7 +23,7 @@ final class AppModel: ObservableObject {
     private let loadArticle: (URL) async throws -> LoadedText
     private lazy var audio = AudioControls(model: self)
     private var wantsToPlay: UUID?
-    private var wasInterrupted = false
+    private var restartsSentenceOnResume = false
 
     init(folder: URL = .documentsDirectory, inbox: ShareInbox? = SharedFolder.inbox, defaults: UserDefaults = .standard,
          players: [EngineID: SentencePlayer]? = nil, loadArticle: ((URL) async throws -> LoadedText)? = nil) {
@@ -129,6 +129,7 @@ final class AppModel: ObservableObject {
             stop()
             currentID = id
             wantsToPlay = id
+            audio.holdBackgroundTime()
             load(id)
         } else {
             play(id)
@@ -138,7 +139,7 @@ final class AppModel: ObservableObject {
     func play(_ id: UUID, from position: Int? = nil) {
         guard let item = library[id], !item.text.isEmpty else { return }
         wantsToPlay = nil
-        wasInterrupted = false
+        restartsSentenceOnResume = false
         if currentID != id || sentences.isEmpty { sentences = buildSentenceChunks(item.text).map(\.text) }
         currentID = id
         guard !sentences.isEmpty else {
@@ -158,9 +159,9 @@ final class AppModel: ObservableObject {
     func pause() { reader.pause() }
 
     func resume() {
-        guard let currentID else { return }
+        guard let currentID, !isPlaying else { return }
         // Speech doesn't reliably continue after a call, so start its sentence again.
-        if wasInterrupted || update.phase != .paused { play(currentID, from: current?.position) } else { reader.resume() }
+        if restartsSentenceOnResume || update.phase != .paused { play(currentID, from: current?.position) } else { reader.resume() }
     }
 
     func skip(_ step: Int) {
@@ -179,14 +180,15 @@ final class AppModel: ObservableObject {
     func interruptionBegan() -> Bool {
         guard isPlaying else { return false }
         reader.pause()
-        wasInterrupted = true
+        restartsSentenceOnResume = true
         return true
     }
 
     private func readerChanged(_ new: ReaderUpdate) {
         let moved = new.index != update.index || new.sentence != update.sentence
         update = new
-        guard let id = currentID, new.phase != .idle else { return }
+        // A last word from the previous item can arrive after the next one has started.
+        guard let id = currentID, new.phase != .idle, sentences.indices.contains(new.index), sentences[new.index] == new.sentence else { return }
         if moved { audio.holdBackgroundTime() }
         switch new.phase {
         case .loading, .playing:
@@ -206,6 +208,7 @@ final class AppModel: ObservableObject {
         set {
             objectWillChange.send()
             settings.engine = newValue
+            voiceChanged()
         }
     }
 
@@ -214,7 +217,13 @@ final class AppModel: ObservableObject {
         set {
             objectWillChange.send()
             settings.setVoice(newValue, for: engine)
+            voiceChanged()
         }
+    }
+
+    private func voiceChanged() {
+        restartsSentenceOnResume = true
+        if let currentID, isPlaying { play(currentID, from: update.index) }
     }
 
     var speed: Double {

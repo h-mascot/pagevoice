@@ -166,6 +166,29 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(model.library[id]?.error)
     }
 
+    func testChangingTheVoiceAppliesToTheCurrentSentence() async {
+        phone.holds = true
+        edge.holds = true
+        let model = makeModel()
+        model.add(text: "One. Two.")
+        model.open(model.library.items[0].id)
+        await wait("start") { model.isPlaying && phone.spoken == ["One."] }
+        model.resume()
+        model.engine = .edge
+        await wait("the new voice") { edge.spoken == ["One."] }
+        XCTAssertEqual(phone.spoken, ["One."])
+    }
+
+    func testAnItemThatCannotBeOpenedIsSkipped() async {
+        let model = makeModel()
+        model.add(text: "One.")
+        model.add(text: "https://example.com/login")
+        model.add(text: "Three.")
+        await wait("the link to fail") { model.library.items[1].error != nil }
+        model.open(model.library.items[0].id)
+        await wait("the item after it") { phone.spoken == ["One.", "Three."] }
+    }
+
     func testDeletingTheItemBeingReadStopsIt() async {
         phone.holds = true
         let model = makeModel()

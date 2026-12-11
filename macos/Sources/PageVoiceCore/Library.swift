@@ -58,7 +58,7 @@ public struct Library: Codable, Equatable, Sendable {
 
     public func next(after id: UUID) -> SavedItem? {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
-        return items[(index + 1)...].first { !$0.finished }
+        return items[(index + 1)...].first { !$0.finished && $0.error == nil }
     }
 }
 
