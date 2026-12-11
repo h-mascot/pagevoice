@@ -9,7 +9,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private let settings = AppSettings()
-    private let overlay = OverlayController()
+    private lazy var overlay = OverlayController(settings: settings)
     private lazy var reader = Reader(players: [.edge: EdgePlayer(), .system: SystemVoicePlayer(), .kokoro: KokoroPlayer()])
     private lazy var shortcuts = ShortcutsWindowController(settings: settings) { [weak self] in self?.registerHotkeys() }
     private var statusItem: NSStatusItem?
@@ -101,6 +101,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func togglePause() { reader.togglePause() }
     @objc func stop() { reader.stop() }
     @objc func showShortcuts() { shortcuts.show() }
+    @objc func resetOverlayPosition() { overlay.resetPosition() }
 
     private func start(_ text: String) {
         lastReadText = text
@@ -149,6 +150,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(submenu("Speed", speedItems()))
         menu.addItem(.separator())
         menu.addItem(item("Keyboard Shortcuts…", #selector(showShortcuts)))
+        if settings.overlayOrigin != nil {
+            menu.addItem(item("Reset Player Position", #selector(resetOverlayPosition)))
+        }
         menu.addItem(submenu("Permissions", permissionItems()))
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit PageVoice", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public enum EngineID: String, CaseIterable, Codable, Sendable {
@@ -74,6 +75,20 @@ public final class AppSettings {
     public var readRegionHotkey: Hotkey {
         get { hotkey(forKey: "hotkey.readRegion") ?? .defaultReadRegion }
         set { setHotkey(newValue, forKey: "hotkey.readRegion") }
+    }
+
+    /// Where the user last dragged the reading overlay (bottom-left corner, global screen
+    /// coordinates); nil means the default bottom-centre spot.
+    public var overlayOrigin: CGPoint? {
+        get {
+            guard let pair = defaults.array(forKey: "overlay.origin") as? [Double], pair.count == 2,
+                  pair.allSatisfy(\.isFinite) else { return nil }
+            return CGPoint(x: pair[0], y: pair[1])
+        }
+        set {
+            if let p = newValue { defaults.set([Double(p.x), Double(p.y)], forKey: "overlay.origin") }
+            else { defaults.removeObject(forKey: "overlay.origin") }
+        }
     }
 
     private func hotkey(forKey key: String) -> Hotkey? {
