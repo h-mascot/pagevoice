@@ -317,6 +317,7 @@ test("popup state identifies paused queue PDFs through teardown and clears the o
 function readingTab({ engine = "local", stale = false, item = false, selection } = {}) {
   const bg = loadBackground({ hasDocument: true });
   const wire = value => JSON.parse(JSON.stringify(value));
+  bg.chrome.commands.getAll = async () => [];
   const manifest = require("./manifest.json");
   bg.chrome.runtime.getManifest = () => wire(manifest);
   bg.chrome.storage.sync.get = async () => ({ engine });
@@ -332,12 +333,13 @@ function readingTab({ engine = "local", stale = false, item = false, selection }
   block.closest = selector => selector.startsWith("p,") ? block : selector.startsWith("section,") ? section : null;
   const selected = selection ?? block.innerText;
   const events = {};
+  const hintKey = {};
   const body = { appendChild(el) { body.last = el; } };
   const document = {
     body, title: "Travel", querySelectorAll: () => paragraphs, querySelector: () => null,
     getElementById: () => null, addEventListener() {},
     createElement: () => ({ style: {}, addEventListener(k, fn) { events[k] = fn; },
-      getBoundingClientRect: () => ({ width: 80, height: 20 }), querySelector: () => ({}) }),
+      getBoundingClientRect: () => ({ width: 80, height: 20 }), querySelector: () => hintKey }),
   };
   let listener, reply;
   const runtime = {
@@ -387,7 +389,7 @@ function readingTab({ engine = "local", stale = false, item = false, selection }
     await reply;
     return playMessages(bg)[0]?.payload;
   }
-  return { bg, page, document, click, runtime };
+  return { bg, page, document, click, runtime, hintKey, response: () => reply };
 }
 
 test("stale tab injects the manifest chain and starts on the selected sentence", async () => {
@@ -420,3 +422,29 @@ test("missing selection shows a visible notice instead of silently restarting", 
   await tab.click();
   assert.match(tab.document.body.last.textContent, /select/i);
 });
+test("getCommands returns only names and shortcuts over the JSON channel", async () => {
+  const tab = readingTab();
+  tab.bg.chrome.commands.getAll = async () => [
+    { name: "play-pause", description: "Pause", shortcut: "Ctrl+Shift+P" },
+    { name: "read-from-here", shortcut: "" },
+  ];
+  const reply = await tab.runtime.sendMessage({ target: "background", type: "getCommands" });
+  assert.deepEqual(reply, { ok: true, commands: [
+    { name: "play-pause", shortcut: "Ctrl+Shift+P" },
+    { name: "read-from-here", shortcut: "" },
+  ] });
+});
+
+for (const shortcut of ["", "Ctrl+Shift+Y"]) {
+  test("selection bubble shows " + (shortcut || "Not set") + " and remains clickable", async () => {
+    const tab = readingTab();
+    tab.bg.chrome.commands.getAll = async () => [
+      { name: "play-pause", shortcut: "Ctrl+Shift+P" },
+      { name: "read-from-here", shortcut },
+    ];
+    tab.page.showReadHint({ left: 10, bottom: 80, width: 120 });
+    await tab.response();
+    assert.equal(tab.hintKey.textContent, shortcut || "Not set");
+    assert.equal((await tab.click()).startChunk, 2);
+  });
+}

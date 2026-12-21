@@ -234,7 +234,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 //
 // "Read from here" was reachable only through the right-click context menu —
 // invisible unless you already knew it. Now a small bubble appears under an
-// active selection: it is clickable AND names the Alt+Shift+R shortcut, so
+// active selection. It shows the current Chrome shortcut and is clickable, so
 // both paths stay discoverable. The bubble itself is never an anchor
 // (readFromHerePrefix prefers the selection, which is still active when the
 // bubble is clicked; a click on the bubble is a plain mouse event, not a
@@ -258,7 +258,7 @@ function showReadHint(rect) {
   hideReadHint();
   readHintEl = document.createElement("div");
   readHintEl.id = READ_HINT_ID;
-  readHintEl.innerHTML = `▶ Read from here <span class="pv-hint-key">Alt+Shift+R</span>`;
+  readHintEl.innerHTML = `▶ Read from here <span class="pv-hint-key">Not set</span>`;
   readHintEl.addEventListener("mousedown", (e) => {
     e.preventDefault(); // keep the selection alive for the anchor
     e.stopPropagation();
@@ -274,14 +274,24 @@ function showReadHint(rect) {
   });
   document.body.appendChild(readHintEl);
 
-  // Position: under the selection, clamped into the viewport.
-  const hintRect = readHintEl.getBoundingClientRect();
-  let x = rect.left + rect.width / 2 - hintRect.width / 2;
-  let y = rect.bottom + 6;
-  x = Math.max(8, Math.min(x, window.innerWidth - hintRect.width - 8));
-  if (y + hintRect.height > window.innerHeight - 8) y = rect.top - hintRect.height - 6;
-  readHintEl.style.left = `${Math.round(x)}px`;
-  readHintEl.style.top  = `${Math.round(y)}px`;
+  const hint = readHintEl;
+  function positionHint() {
+    // Position: under the selection, clamped into the viewport.
+    const hintRect = hint.getBoundingClientRect();
+    let x = rect.left + rect.width / 2 - hintRect.width / 2;
+    let y = rect.bottom + 6;
+    x = Math.max(8, Math.min(x, window.innerWidth - hintRect.width - 8));
+    if (y + hintRect.height > window.innerHeight - 8) y = rect.top - hintRect.height - 6;
+    hint.style.left = `${Math.round(x)}px`;
+    hint.style.top  = `${Math.round(y)}px`;
+  }
+  positionHint();
+  chrome.runtime.sendMessage({ target: "background", type: "getCommands" }, response => {
+    if (chrome.runtime.lastError || hint !== readHintEl || !response?.ok) return;
+    const command = response.commands.find(item => item.name === "read-from-here");
+    hint.querySelector(".pv-hint-key").textContent = command?.shortcut || "Not set";
+    positionHint();
+  });
 
   readHintHideTimer = setTimeout(hideReadHint, READ_HINT_HIDE_MS);
 }
