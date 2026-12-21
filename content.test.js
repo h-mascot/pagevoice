@@ -90,6 +90,65 @@ test("rebuilding highlights after Stop preserves every sentence boundary", async
   assert.deepEqual(await build({ replay: true }), first);
 });
 
+// Issue #70 regression test: highlighting must be ON by default (a fresh
+// install, no stored highlightEnabled key) and off only when the stored value
+// is exactly false. On the pre-#70 code (fix/stopped-window-67) the missing
+// key read as off, so the first test fails there and passes here.
+test("highlighting defaults to on when the highlightEnabled key is missing (issue #70)", async () => {
+  const context = loadContent();
+  const parts = ["First sentence.", "Second sentence."];
+  const paragraph = stubArticle(context, parts);
+  context.chrome.storage.sync = { get: async () => ({}) }; // fresh install: nothing stored
+
+  context.handlePlayerUpdate({ state: "playing" });
+  await new Promise(resolve => setImmediate(resolve));
+
+  const spans = descendants(paragraph).filter(child => child instanceof Element);
+  assert.deepEqual(
+    spans.map(span => [Number(span.dataset.pvSi), span.textContent]),
+    Array.from(parts.entries()));
+});
+
+test("an explicit highlightEnabled:false keeps highlighting off (issue #70)", async () => {
+  const context = loadContent();
+  const parts = ["First sentence.", "Second sentence."];
+  const paragraph = stubArticle(context, parts);
+  context.chrome.storage.sync = { get: async () => ({ highlightEnabled: false }) }; // switched off
+
+  context.handlePlayerUpdate({ state: "playing" });
+  await new Promise(resolve => setImmediate(resolve));
+
+  const spans = descendants(paragraph).filter(child => child instanceof Element);
+  assert.deepEqual(spans.map(span => span.textContent), []); // no highlight spans
+});
+
+function stubArticle(context, parts) {
+  const paragraph = new Element();
+  paragraph.appendChild(new Text(parts.join(" ")));
+  paragraph.innerText = paragraph.textContent;
+  context.chrome.storage.onChanged = { addListener() {} };
+  context.document.title = "Article";
+  context.document.querySelector = () => null;
+  context.document.querySelectorAll = () => [paragraph];
+  context.articleParagraphs = rows => rows;
+  context.NodeFilter = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
+  context.document.createTreeWalker = (root, _, filter) => {
+    const nodes = descendants(root).filter(child =>
+      child instanceof Text && filter.acceptNode(child) === context.NodeFilter.FILTER_ACCEPT);
+    return { nextNode: () => nodes.shift() };
+  };
+  context.document.getElementById = () => ({
+    querySelector: () => ({}), classList: { add() {}, remove() {} }, remove() {},
+  });
+  context.document.removeEventListener = () => {};
+  return paragraph;
+}
+
+function descendants(root) {
+  return root.children.flatMap(child =>
+    child instanceof Text ? [child] : [child, ...descendants(child)]);
+}
+
 class Element {
   get firstChild() { return this.children[0] || null; }
   closest() { return null; }

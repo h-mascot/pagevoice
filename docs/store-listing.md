@@ -45,7 +45,7 @@ FEATURES
 • Smart article extraction — grabs the article, skips nav and clutter
 • Listening queue — save pages and play through like a podcast, with
   auto-advance and per-item resume
-• Word highlighting (opt-in) — follow along karaoke-style, in sync across
+• Word highlighting (on by default, toggle in Settings) — follow along karaoke-style, in sync across
   engines and speeds
 • PDF import — read local PDFs aloud right in the queue (text-layer PDFs);
   drop a PDF onto the page itself, or onto the queue view

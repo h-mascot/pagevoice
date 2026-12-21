@@ -13,7 +13,7 @@ self-hosted **Kokoro**.
 - 🎧 **Listening Queue** — save pages to a persistent playlist and play
   through like a podcast: auto-advance, per-item resume position,
   reorder/remove, and a live count badge
-- 🖋️ **Word Highlighting** (opt-in) — karaoke-style highlighting synced to
+- 🖋️ **Word Highlighting** (on by default, toggle in Settings) — karaoke-style highlighting synced to
   playback across every engine and speed, with auto-scroll to the sentence
   being read
 - 📄 **PDF Import** — read local PDFs aloud (up to 50 MB) via button or
@@ -116,7 +116,8 @@ is separate — the queue keeps its own place.
 
 ### Word highlighting
 
-Opt in from Settings (**Highlight words while reading**). The sentence being
+On by default. Switch it off in Settings (**Highlight words while reading**)
+if you don't want it. The sentence being
 read is highlighted with word-level tracking and auto-scroll; it stays in
 sync across engines and playback speeds and clears instantly if you turn it
 off.
