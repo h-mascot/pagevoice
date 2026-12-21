@@ -596,11 +596,25 @@ body {
 /* ─── Keyboard shortcut hints (issue #16) ──────────────────────────────── */
 
 .shortcut-hints {
-  margin: 10px 2px 4px;
+  margin: 0 2px;
+  font-size: 11px;
+  color: #b9bac4;
+  text-align: center;
+}
+
+.popup-link {
+  background: transparent;
+  border: 0;
+  padding: 6px;
+  color: #acbcff;
+  cursor: pointer;
+  text-decoration: underline;
 }
 
 .shortcut-hints .shortcut-row {
-  color: #6b7280;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
   font-size: 11px;
   line-height: 1.7;
   text-align: center;

@@ -208,6 +208,38 @@ chrome.storage.sync.get(
   }
 );
 
+const setShortcuts = document.getElementById("setShortcuts");
+const shortcutUrl = "chrome://extensions/shortcuts";
+setShortcuts.addEventListener("click", async () => {
+  try {
+    await chrome.tabs.create({ url: shortcutUrl });
+  } catch {
+    setStatus("Open " + shortcutUrl + " to set shortcuts.", true);
+  }
+});
+
+async function showShortcuts() {
+  const list = document.getElementById("shortcutRows");
+  try {
+    const rows = shortcutRows(await chrome.commands.getAll());
+    for (const { label, key } of rows) {
+      const row = document.createElement("div");
+      row.className = "shortcut-row";
+      row.textContent = label;
+      const badge = document.createElement("span");
+      badge.className = "key";
+      badge.textContent = key;
+      row.appendChild(badge);
+      list.appendChild(row);
+    }
+    setShortcuts.hidden = rows.every(row => row.key !== "Not set");
+  } catch {
+    list.textContent = "Could not check shortcuts.";
+    setShortcuts.hidden = false;
+  }
+}
+showShortcuts();
+
 // Sync with any in-progress playback
 chrome.runtime.sendMessage({ target: "background", type: "getState" }, (res) => {
   if (chrome.runtime.lastError) return;
