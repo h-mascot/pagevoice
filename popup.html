@@ -32,12 +32,10 @@
 
     <button id="saveQueueBtn" class="save-queue-btn" title="Save this page to your listening queue">＋ Save to queue</button>
 
-    <!-- Keyboard shortcuts (issue #16): visible hint surface for the
-         commands registered in manifest.json — "Read from here" was
-         previously discoverable only via the right-click context menu. -->
     <div class="shortcut-hints">
-      <div class="shortcut-row"><span class="key">Alt+Shift+R</span> read from here (or select text on the page)</div>
-      <div class="shortcut-row"><span class="key">Alt+Shift+P</span> play/pause · <span class="key">Alt+Shift+S</span> stop · <span class="key">Alt+Shift+Q</span> save to queue</div>
+      <div id="shortcutRows"></div>
+      <div>Or select text on the page to read from here.</div>
+      <button id="setShortcuts" class="popup-link" hidden>Set shortcuts</button>
     </div>
 
     <div id="status" class="status-bar"></div>
@@ -164,6 +162,7 @@
   <!-- pv-transport.js: byte-safe chunked PDF transfer over
        chrome.runtime.sendMessage (issue #20) — the popup sender side. -->
   <script src="lib/pv-transport.js"></script>
+  <script src="lib/pv-popup.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
