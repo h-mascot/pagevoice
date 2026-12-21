@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-test("later sentences in one text node keep their original offsets", () => {
+function loadContent() {
   const context = {
     window: { addEventListener() {} },
     document: {
@@ -17,7 +17,14 @@ test("later sentences in one text node keep their original offsets", () => {
     console: { log() {} },
   };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(require.resolve("./content.js"), "utf8"), context);
+  for (const file of require("./manifest.json").content_scripts[0].js) {
+    vm.runInContext(fs.readFileSync(require.resolve("./" + file), "utf8"), context);
+  }
+  return context;
+}
+
+test("later sentences in one text node keep their original offsets", () => {
+  const context = loadContent();
 
   const text = "First sentence. Second sentence. Third sentence.";
   const parent = new Element();
@@ -37,7 +44,61 @@ test("later sentences in one text node keep their original offsets", () => {
   assert.equal(parent.textContent, text);
 });
 
+test("rebuilding highlights after Stop preserves every sentence boundary", async () => {
+  const context = loadContent();
+  const parts = ["We crossed the bridge.", "Then the mist lifted.", "Finally we reached home."];
+  const paragraph = new Element();
+  paragraph.appendChild(new Text(parts.join(" ")));
+  paragraph.innerText = paragraph.textContent;
+  context.chrome.storage.sync = { get: async () => ({ highlightEnabled: true }) };
+  context.document.title = "Article";
+  context.document.querySelector = () => null;
+  context.document.querySelectorAll = () => [paragraph];
+  context.articleParagraphs = rows => rows;
+  context.NodeFilter = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
+  function descendants(root) {
+    return root.children.flatMap(child =>
+      child instanceof Text ? [child] : [child, ...descendants(child)]);
+  }
+  context.document.createTreeWalker = (root, _, filter) => {
+    const nodes = descendants(root).filter(child =>
+      child instanceof Text && filter.acceptNode(child) === context.NodeFilter.FILTER_ACCEPT);
+    return { nextNode: () => nodes.shift() };
+  };
+
+  context.document.getElementById = () => ({
+    querySelector: () => ({}), classList: { add() {}, remove() {} }, remove() {},
+  });
+  context.document.removeEventListener = () => {};
+
+  async function build({ replay = false } = {}) {
+    context.handlePlayerUpdate({ state: "playing" });
+    // A chunk update can arrive while the initial settings read is pending.
+    if (replay) context.handlePlayerUpdate({ state: "playing", chunk: 1 });
+    await new Promise(resolve => setImmediate(resolve));
+    return descendants(paragraph).filter(child => child instanceof Element)
+      .map(span => [Number(span.dataset.pvSi), span.textContent]);
+  }
+
+  const first = await build();
+  assert.deepEqual(first, Array.from(parts.entries()));
+  context.handlePlayerUpdate({ state: "stopped" });
+  assert.equal(paragraph.textContent, parts.join(" "));
+  assert.ok(paragraph.children.every(child => child instanceof Text));
+  const nodes = context.collectHighlightNodes([paragraph]);
+  assert.equal(context.buildWalkMap(nodes).text, parts.join(" "));
+  assert.deepEqual(await build({ replay: true }), first);
+});
+
 class Element {
+  get firstChild() { return this.children[0] || null; }
+  closest() { return null; }
+  normalize() {
+    // This fixture has only text children after unwrapping.
+    const text = this.textContent;
+    while (this.firstChild) this.removeChild(this.firstChild);
+    if (text) this.appendChild(new Text(text));
+  }
   constructor() { this.children = []; this.dataset = {}; }
   get textContent() { return this.children.map((child) => child.textContent).join(""); }
   appendChild(child) {
@@ -57,6 +118,8 @@ class Element {
 }
 
 class Text {
+  get nodeValue() { return this.value; }
+  get parentElement() { return this.parentNode; }
   constructor(value) { this.value = value; this.parentNode = null; }
   get textContent() { return this.value; }
   splitText(offset) {

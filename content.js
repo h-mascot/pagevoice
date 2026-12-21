@@ -485,6 +485,8 @@ async function setupHighlight() {
   try {
     const settings = await chrome.storage.sync.get(["highlightEnabled"]).catch(() => ({}));
     if (!settings || !settings.highlightEnabled) return; // opt-in, off by default
+    // Another playing update may have built the spans while settings loaded.
+    if (highlight) return;
 
     const data = readingSource || pageArticleData();
     if (!data || !data.text || !Array.isArray(data.elements) || data.elements.length === 0) return;
@@ -810,13 +812,17 @@ function clearHighlight() {
   deactivateSentence(highlight);
 
   const all = new Set();
+  const parents = new Set();
   highlight.spansBySentence.forEach((list) => list.forEach((s) => all.add(s)));
   for (const span of all) {
     const parent = span.parentNode;
     if (!parent) continue;
     while (span.firstChild) parent.insertBefore(span.firstChild, span);
     parent.removeChild(span);
+    parents.add(parent);
   }
+  // Merge sentence gaps back into the text so the next walk keeps the spaces.
+  parents.forEach((parent) => parent.normalize());
 
   highlight = null;
 }
