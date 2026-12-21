@@ -115,6 +115,29 @@ test("viewer classification checks only the final PDF path suffix", async () => 
   }
 });
 
+test("stateUpdate forwards stopped to the page once before the offscreen close delay", async () => {
+  const bg = loadBackground({ hasDocument: true });
+  bg.session.activeTabId = 7;
+  const events = [];
+  bg.chrome.tabs.sendMessage = async (tabId, message) => {
+    events.push([tabId, message.type, message.payload.state]);
+  };
+  bg.context.setTimeout = (fn, ms) => {
+    events.push(["delay", ms]);
+    return setTimeout(fn, 0);
+  };
+  bg.chrome.offscreen.closeDocument = async () => { events.push(["close"]); };
+
+  await bg.send({
+    target: "background", type: "stateUpdate",
+    payload: { state: "stopped", statusText: "Finished ✓" },
+  });
+
+  assert.deepEqual(events, [[7, "playerUpdate", "stopped"], ["delay", 100], ["close"]]);
+  const updates = bg.sent.filter(m => m.target === "popup" && m.type === "stateUpdate");
+  assert.deepEqual(updates.map(m => m.payload.state), ["stopped"]);
+});
+
 async function playThenPauseAtChunk(bg, chunk) {
   await bg.send({ target: "background", type: "play", payload: ARTICLE });
   await bg.send({

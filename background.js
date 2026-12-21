@@ -619,14 +619,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
         }
 
-        if (updated.state === "stopped" && !advanced) {
+        // After an advance, forward the new playback state and reuse the document.
+        const finalState = advanced ? await loadState() : updated;
+        const closing = updated.state === "stopped" && !advanced;
+        const notifyPlayer = () => notifyContentScript(_activeTabId, {
+          state:       finalState.state,
+          chunk:       finalState.chunk || 0,
+          totalChunks: finalState.totalChunks || 0,
+        });
+
+        if (closing) {
+          // Clear the finished session before another Play can reuse its highlights.
+          await notifyPlayer();
           await sleep(100);
           await closeOffscreenDocument();
         }
-
-        // After an advance, forward the new playback state (the offscreen
-        // document is reused — it must not be closed).
-        const finalState = advanced ? await loadState() : updated;
 
         // Forward to popup (if open)
         chrome.runtime.sendMessage({
@@ -635,12 +642,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           payload: await popupState(finalState),
         }).catch(() => {});
 
-        // Forward to content script (floating player)
-        await notifyContentScript(_activeTabId, {
-          state:       finalState.state,
-          chunk:       finalState.chunk || 0,
-          totalChunks: finalState.totalChunks || 0,
-        });
+        if (!closing) await notifyPlayer();
 
         sendResponse({ ok: true });
         break;
