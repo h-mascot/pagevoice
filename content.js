@@ -74,6 +74,43 @@ function extractArticleData() {
   return { text, title, elements };
 }
 
+// Keep the shared iOS extractor as the low-confidence fallback. Chrome
+// uses the same ranked paragraphs for speech and highlight placement.
+function pageArticleData() {
+  if (typeof articleParagraphs !== "function") return extractArticleData();
+  const title = document.querySelector("h1")?.innerText.trim() || document.title.trim();
+  const paragraphs = Array.from(document.querySelectorAll("p"));
+  const descriptors = new Map();
+  const rows = paragraphs.map(el => {
+    const path = [];
+    for (let node = el; node; node = node.parentElement) {
+      if (!descriptors.has(node)) {
+        const attr = name => node.getAttribute?.(name) || "";
+        const style = window.getComputedStyle?.(node);
+        descriptors.set(node, {
+          key: descriptors.size, tag: node.tagName, role: attr("role"),
+          name: [node.id, node.className, attr("itemprop")].join(" "),
+          type: attr("itemtype"), prop: attr("itemprop"),
+          hidden: node.hidden || attr("aria-hidden") === "true" ||
+            style?.display === "none" || style?.visibility === "hidden",
+        });
+      }
+      path.push(descriptors.get(node));
+    }
+    const text = el.innerText.trim();
+    const links = Array.from(el.querySelectorAll?.("a") || [])
+      .reduce((n, link) => n + link.innerText.trim().length, 0);
+    return { el, text, path, links: Math.min(text.length, links) };
+  });
+  const selected = articleParagraphs(rows);
+  if (!selected?.length) return { ...extractArticleData(), title };
+  return {
+    title,
+    text: selected.map(row => row.text).join("\n\n"),
+    elements: selected.map(row => row.el),
+  };
+}
+
 // ─── Read From Here anchor (issue #6) ────────────────────────────────────────
 //
 // The contextmenu event is recorded (capture phase) so the menu click can
@@ -116,7 +153,7 @@ function sectionFrom(block) {
 async function getReadFromHereResponse() {
   if (typeof buildEngineChunks !== "function") return { needsScripts: true };
   const { block, prefix } = readingAnchor();
-  const data = extractArticleData();
+  const data = pageArticleData();
   clearHighlight();
   readingSource = null;
   let source = data;
@@ -157,13 +194,13 @@ async function getReadFromHereResponse() {
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "getArticleData") {
-    const data = extractArticleData();
+    const data = pageArticleData();
     sendResponse({ text: data.text, title: data.title });
     return true;
   }
 
   if (request.action === "getArticleText") {
-    const { text } = extractArticleData();
+    const { text } = pageArticleData();
     sendResponse({ text });
     return true;
   }
@@ -439,7 +476,7 @@ async function setupHighlight() {
     const settings = await chrome.storage.sync.get(["highlightEnabled"]).catch(() => ({}));
     if (!settings || !settings.highlightEnabled) return; // opt-in, off by default
 
-    const data = readingSource || extractArticleData();
+    const data = readingSource || pageArticleData();
     if (!data || !data.text || !Array.isArray(data.elements) || data.elements.length === 0) return;
 
     const session = buildHighlightSession(data.text, data.elements);

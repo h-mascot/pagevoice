@@ -35,7 +35,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["lib/pv-utils.js", "lib/pv-highlight.js", "lib/pv-shortcuts.js", "lib/pv-transport.js", "content.js"],
+      "js": ["lib/pv-utils.js", "lib/pv-highlight.js", "lib/pv-shortcuts.js", "lib/pv-transport.js", "lib/pv-article.js", "content.js"],
       "css": ["content-player.css"]
     }
   ],
