@@ -573,6 +573,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
+      case "getCommands": {
+        try {
+          const commands = await chrome.commands.getAll();
+          sendResponse({
+            ok: true,
+            commands: commands.map(({ name, shortcut }) => ({ name, shortcut: shortcut || "" })),
+          });
+        } catch {
+          sendResponse({ ok: false, commands: [] });
+        }
+        break;
+      }
+
       // ── Read-from-here from the in-page hint bubble (issue #16) ─────────
       // The content script's clickable hint sends this; sender.tab is the
       // page it came from — same handler as the command and context menu.
