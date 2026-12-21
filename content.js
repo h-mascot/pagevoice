@@ -223,10 +223,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 });
 
-// Turning highlighting off mid-playback clears it immediately (opt-out).
+// Turning highlighting off mid-playback clears it immediately. Only an
+// explicit false is an off signal (issue #70): the key is missing on a fresh
+// install, meaning on, and storage.onChanged never fires for a missing key.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "sync") return;
-  if (changes.highlightEnabled && !changes.highlightEnabled.newValue) clearHighlight();
+  if (changes.highlightEnabled && changes.highlightEnabled.newValue === false) clearHighlight();
   if (changes.speed) updatePlayerSpeed(changes.speed.newValue);
 });
 
@@ -484,7 +486,7 @@ async function setupHighlight() {
 
   try {
     const settings = await chrome.storage.sync.get(["highlightEnabled"]).catch(() => ({}));
-    if (!settings || !settings.highlightEnabled) return; // opt-in, off by default
+    if (settings && settings.highlightEnabled === false) return; // off only when explicitly disabled (issue #70); missing = on
     // Another playing update may have built the spans while settings loaded.
     if (highlight) return;
 

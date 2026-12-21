@@ -198,8 +198,9 @@ chrome.storage.sync.get(
     speedInput.value = data.speed || 1.0;
     speedValue.textContent = (data.speed || 1.0) + "x";
 
-    // Word highlighting (issue #4): opt-in, off by default on first upgrade.
-    highlightToggle.checked = !!data.highlightEnabled;
+    // Word highlighting (issues #4 and #70): on by default; off only when the
+    // stored value is exactly false (the toggle writes it on click).
+    highlightToggle.checked = data.highlightEnabled !== false;
 
     if (data.openaiKey)     openaiKeyInput.value = data.openaiKey;
     if (data.elevenLabsKey) elevenKeyInput.value  = data.elevenLabsKey;
@@ -441,8 +442,9 @@ speedInput.addEventListener("input", () => {
 // ─── Word Highlighting toggle (issue #4) ──────────────────────────────────────
 
 highlightToggle.addEventListener("change", () => {
-  // Opt-in setting. Content scripts listen for storage.onChanged and clear
-  // an active highlight immediately when this is switched off.
+  // On by default (issue #70); the toggle writes the explicit value only on
+  // click. Content scripts listen for storage.onChanged and clear an active
+  // highlight immediately when this is switched off.
   chrome.storage.sync.set({ highlightEnabled: highlightToggle.checked });
 });
 
