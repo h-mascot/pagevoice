@@ -172,13 +172,22 @@ async function extractFromTab(tabId) {
   });
 }
 
+function extractionFailure(url) {
+  try {
+    if (/\.pdf$/i.test(new URL(url).pathname)) {
+      return { ok: false, code: "pdf-viewer" };
+    }
+  } catch { /* The tab may have closed or have no accessible URL. */ }
+  return { ok: false, code: "no-text", error: "Could not extract text — try refreshing the page." };
+}
+
 async function addCurrentToQueue(tabId) {
   const [tab, data] = await Promise.all([
     chrome.tabs.get(tabId).catch(() => null),
     extractFromTab(tabId),
   ]);
-  if (!data || !data.text) {
-    return { ok: false, error: "Could not extract text — try refreshing the page." };
+  if (!data?.text?.trim()) {
+    return extractionFailure(tab?.url);
   }
 
   const queue = await loadQueue();
@@ -631,6 +640,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "queueGet": {
         const queue = await loadQueue();
         sendResponse({ ok: true, payload: { queue, currentId: _queueCurrentId } });
+        break;
+      }
+
+      case "extractionFailure": {
+        sendResponse(extractionFailure(message.payload?.url));
         break;
       }
 
