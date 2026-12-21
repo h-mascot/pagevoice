@@ -157,6 +157,7 @@ const stopBtn       = document.getElementById("stopBtn");
 const statusEl      = document.getElementById("status");
 const viewerImport  = document.getElementById("viewerImport");
 const articleTitle  = document.getElementById("articleTitle");
+const readInstead   = document.getElementById("readInstead");
 const progressInfo  = document.getElementById("progressInfo");
 const engineLabel   = document.getElementById("engineLabel");
 
@@ -177,7 +178,9 @@ const elevenSaved    = document.getElementById("elevenSaved");
 
 let uiState      = "stopped"; // 'stopped' | 'playing' | 'paused'
 let currentEngine = "edge";
-let activeTabId   = null;
+let resumeLabelText = "";
+const currentTab = chrome.tabs.query({ active: true, currentWindow: true })
+  .then(([tab]) => tab).catch(() => null);
 // Last Kokoro server probe (issue #7): { reachable, voices, failure,
 // checkedAt } from background's kokoroStatus, or null before the first
 // probe completes. Voice list + settings status line both key off it.
@@ -241,10 +244,11 @@ async function showShortcuts() {
 }
 showShortcuts();
 
-// Sync with any in-progress playback
+// Resolve the active document before enabling Play on a paused session.
+playBtn.disabled = true;
 chrome.runtime.sendMessage({ target: "background", type: "getState" }, (res) => {
-  if (chrome.runtime.lastError) return;
-  if (res?.ok && res.payload) applyState(res.payload);
+  if (chrome.runtime.lastError || !res?.ok) return setUIState("stopped");
+  applyState(res.payload);
 });
 
 // ─── View Switching ───────────────────────────────────────────────────────────
@@ -479,12 +483,19 @@ playBtn.addEventListener("click", async () => {
     return;
   }
 
-  setUIState("playing");
+  return readPage();
+});
+
+readInstead.addEventListener("click", () => readPage(true));
+
+async function readPage(replacePaused = false) {
+  playBtn.disabled = true;
+  readInstead.disabled = true;
   setStatus("Extracting article…");
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    activeTabId = tab.id;
+    if (!tab) throw new Error("No active tab.");
 
     // Ensure content script is injected
     try {
@@ -493,17 +504,22 @@ playBtn.addEventListener("click", async () => {
 
     await sleep(200);
 
-    chrome.tabs.sendMessage(tab.id, { action: "getArticleData" }, async (response) => {
-      if (chrome.runtime.lastError || !response?.text?.trim()) {
+    const response = await chrome.tabs.sendMessage(tab.id, { action: "getArticleData" })
+      .catch(() => null);
+    if (!response?.text?.trim()) {
         const result = await chrome.runtime.sendMessage({
           target: "background", type: "extractionFailure", payload: { url: tab.url },
         }).catch(() => null);
         showExtractionFailure(result);
-        setUIState("stopped");
         return;
-      }
+    }
 
-      articleTitle.textContent = response.title || tab.title || "Article";
+    // Keep the old session intact until we have a readable replacement.
+    if (replacePaused) {
+      await chrome.runtime.sendMessage({ target: "background", type: "stop" });
+    }
+    resumeLabelText = "";
+    articleTitle.textContent = response.title || tab.title || "Article";
 
       const elevenKey = elevenKeyInput.value.trim() || DEFAULT_ELEVENLABS_KEY;
       const openaiKey  = openaiKeyInput.value.trim();
@@ -515,15 +531,21 @@ playBtn.addEventListener("click", async () => {
         speed:     parseFloat(speedInput.value) || 1.0,
         apiKey:    currentEngine === "elevenlabs" ? elevenKey : openaiKey,
         tabId:     tab.id,
+        title:     articleTitle.textContent,
+        url:       tab.url,
+        startChunk: 0,
       };
 
-      chrome.runtime.sendMessage({ target: "background", type: "play", payload });
-    });
+    setUIState("playing");
+    await chrome.runtime.sendMessage({ target: "background", type: "play", payload });
   } catch (err) {
+    if (uiState === "playing") setUIState("stopped");
     setStatus("Error: " + err.message, true);
-    setUIState("stopped");
+  } finally {
+    readInstead.disabled = false;
+    playBtn.disabled = uiState === "playing";
   }
-});
+}
 
 pauseBtn.addEventListener("click", () => {
   chrome.runtime.sendMessage({ target: "background", type: "pause" });
@@ -798,8 +820,17 @@ chrome.runtime.onMessage.addListener((message) => {
   }
 });
 
-function applyState({ state, statusText, chunk, totalChunks, engine }) {
+async function applyState({ state, statusText, chunk, totalChunks, engine, resumeItem }) {
+  const tab = await currentTab;
   setUIState(state);
+  if (state === "paused") {
+    resumeLabelText = resumeLabel(resumeItem, tab);
+    articleTitle.textContent = resumeLabelText ? "Play resumes " + resumeLabelText
+      : resumeItem?.title || "Press ▶ to resume";
+    articleTitle.classList.toggle("resume", Boolean(resumeLabelText));
+    readInstead.hidden = !resumeLabelText;
+    playBtn.title = resumeLabelText ? articleTitle.textContent : "Resume";
+  }
   if (statusText !== undefined) setStatus(statusText, statusLooksLikeError(state, statusText));
   if (chunk !== undefined && totalChunks !== undefined) {
     progressInfo.textContent = totalChunks > 1 ? `${chunk} / ${totalChunks}` : "";
@@ -815,6 +846,14 @@ function applyState({ state, statusText, chunk, totalChunks, engine }) {
 
 function setUIState(state) {
   uiState = state;
+  if (state !== "paused") {
+    readInstead.hidden = true;
+    playBtn.title = "Play";
+    articleTitle.classList.remove("resume");
+    if (state === "stopped") articleTitle.textContent = "Press ▶ to read this page";
+    else if (resumeLabelText) articleTitle.textContent = resumeLabelText;
+    resumeLabelText = "";
+  }
   if (state === "playing") {
     playBtn.disabled = true;
     playBtn.classList.add("active");

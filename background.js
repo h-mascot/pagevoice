@@ -123,6 +123,25 @@ async function loadLastPlayPayload() {
 
 // ─── Listening Queue (issue #3) ────────────────────────────────────────────────
 
+// Keep speech text and provider credentials out of popup state.
+async function popupState(state) {
+  // A missing state can be recovered from a saved reading. An explicit
+  // stopped state (Stop or natural completion) always takes precedence.
+  if (state.state === "stopped") {
+    const stored = await chrome.storage.session.get("playbackState").catch(() => null);
+    if (!stored || stored.playbackState) return state;
+  } else if (state.state !== "paused") {
+    return state;
+  }
+  const payload = await loadLastPlayPayload();
+  if (!payload) return state;
+  const { title, url, tabId } = payload;
+  return {
+    ...state, state: "paused", statusText: state.statusText || "Paused",
+    engine: payload.engine || state.engine, resumeItem: { title, url, tabId },
+  };
+}
+
 async function loadQueue() {
   const stored = await chrome.storage.local.get(QUEUE_STORAGE_KEY).catch(() => ({}));
   return normalizeQueue(stored[QUEUE_STORAGE_KEY]);
@@ -369,6 +388,8 @@ async function queuePlayPayload(item) {
     speed:       parseFloat(settings.speed) || 1.0,
     apiKey:      engine === "elevenlabs" ? (settings.elevenLabsKey || "") : (settings.openaiKey || ""),
     queueItemId: item.id,
+    title:       item.title,
+    url:         item.url,
     startChunk:  item.position || 0, // resume at saved position
   };
 }
@@ -529,7 +550,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (st.state === "playing" && !(await hasOffscreenDocument())) {
           await saveState({ state: "stopped", statusText: "", chunk: 0, totalChunks: 0 });
         }
-        sendResponse({ ok: true, payload: await loadState() });
+        sendResponse({ ok: true, payload: await popupState(await loadState()) });
         break;
       }
 
@@ -598,7 +619,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         chrome.runtime.sendMessage({
           target: "popup",
           type: "stateUpdate",
-          payload: finalState,
+          payload: await popupState(finalState),
         }).catch(() => {});
 
         // Forward to content script (floating player)
@@ -758,6 +779,8 @@ async function pagePlayPayload(tab, data, startChunk) {
     speed:       parseFloat(settings.speed) || 1.0,
     apiKey:      engine === "elevenlabs" ? (settings.elevenLabsKey || "") : (settings.openaiKey || ""),
     tabId:       tab.id,
+    title:       data.title || tab.title,
+    url:         tab.url,
     startChunk:  typeof startChunk === "number" ? startChunk : 0,
   };
 }
