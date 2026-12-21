@@ -82,70 +82,75 @@ function extractArticleData() {
 // is answered with { ok, text, title, startChunk }: the chunk — in the
 // ACTIVE engine's chunking (lib/pv-shortcuts.js buildEngineChunks, the same
 // source offscreen.js plays with) — covering the sentence the anchor points
-// at. An anchor missing from the article reads from the top (startChunk 0),
-// never a jump to a wrong position.
-
+// at. Keep the same DOM roots and sentence numbering for highlighting.
 let lastContextMenuTarget = null;
+let readingSource = null;
 
 document.addEventListener("contextmenu", (e) => {
   lastContextMenuTarget = e.target;
 }, true);
 
-// The anchor text prefix: the user's selection, else the right-clicked
-// block's text. Returns null when there is no usable anchor.
-function readFromHerePrefix() {
-  // Priority 1: a non-collapsed selection — "read from here" means from
-  // the start of the selection.
-  try {
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
-      const t = (sel.toString() || "").trim();
-      if (t.length > 0) return t.slice(0, 80);
-    }
-  } catch (_) { /* selection unavailable — fall through to the paragraph */ }
-
-  // Priority 2: the paragraph that was right-clicked.
-  const target = lastContextMenuTarget;
-  if (target && typeof target.closest === "function") {
-    const block = target.closest(PV_HIGHLIGHT_BLOCK_SELECTOR) || target;
-    if (block.closest && block.closest("#__pagevoice_player__")) return null; // player UI is not an anchor
-    const t = (block.innerText || "").trim();
-    if (t.length > 0) return t.slice(0, 80);
-  }
-  return null;
+function readingAnchor() {
+  const sel = window.getSelection();
+  const range = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+  const node = range?.startContainer;
+  const target = node ? (node.nodeType === 3 ? node.parentElement : node) : lastContextMenuTarget;
+  lastContextMenuTarget = null;
+  const block = target?.closest?.(PV_HIGHLIGHT_BLOCK_SELECTOR) || target;
+  if (!block || block.closest?.("#__pagevoice_player__")) return {};
+  return { block, prefix: (range ? sel.toString() : block.innerText).trim() };
 }
 
-// startChunk for an anchor prefix, computed against the active engine's
-// chunking (buildEngineChunks — the SAME composition offscreen.js plays,
-// issue #15: kokoro is per-sentence). Pure modules missing (content.js
-// injected standalone without the lib chain) → 0: read from the top, never
-// a wrong jump.
-function readFromHereStartChunk(text, prefix, engine) {
-  if (typeof splitIntoSentences !== "function" ||
-      typeof buildEngineChunks !== "function" ||
-      typeof readStartChunkFromParts !== "function") {
-    return 0;
+function sectionFrom(block) {
+  const elements = [];
+  const section = block.closest?.("section,article,main,aside,nav") || block.parentElement;
+  for (let node = block; node && node !== section; node = node.parentElement) {
+    for (let el = node === block ? block : node.nextElementSibling; el; el = el.nextElementSibling) {
+      if (el.innerText?.trim() && !el.id?.startsWith("__pagevoice_") && !el.hidden) elements.push(el);
+    }
   }
-  const sentences = splitIntoSentences(text);
-  const chunks = buildEngineChunks(text, engine);
-  return readStartChunkFromParts(sentences, chunks, prefix);
+  if (!elements.length) elements.push(block);
+  return { elements, text: elements.map(el => el.innerText.trim()).join("\n\n") };
 }
 
 async function getReadFromHereResponse() {
+  if (typeof buildEngineChunks !== "function") return { needsScripts: true };
+  const { block, prefix } = readingAnchor();
   const data = extractArticleData();
-  if (!data || !data.text) return { ok: false, error: "no-text" };
-
-  let startChunk = 0;
-  const prefix = readFromHerePrefix();
-  if (prefix) {
-    let engine = "edge";
-    try {
-      const settings = await chrome.storage.sync.get(["engine"]);
-      engine = settings?.engine || "edge";
-    } catch (_) {}
-    startChunk = readFromHereStartChunk(data.text, prefix, engine);
+  clearHighlight();
+  readingSource = null;
+  let source = data;
+  let sentences = splitIntoSentences(data.text);
+  const index = data.elements.indexOf(block);
+  let si = -1;
+  if (prefix && index >= 0) {
+    // Restrict repeated selections to the actual paragraph.
+    const before = data.elements.slice(0, index).map(el => el.innerText.trim()).join(" ");
+    const offset = normalizeForMatch(before).length + (index ? 1 : 0);
+    const start = sentenceIndexAtOffset(sentenceStartOffsets(sentences), offset);
+    const relative = sentenceIndexByPrefix(sentences.slice(start), prefix);
+    if (relative >= 0) si = start + relative;
+  } else if (prefix && data.elements.some(el => el.contains?.(block))) {
+    si = sentenceIndexByPrefix(sentences, prefix);
   }
-  return { ok: true, text: data.text, title: data.title, startChunk };
+  if (si < 0 && block && prefix) {
+    source = sectionFrom(block);
+    sentences = splitIntoSentences(source.text);
+    si = Math.max(0, sentenceIndexByPrefix(sentences, prefix));
+  }
+  if (!source.text || si < 0) {
+    pageToast("Select some text to read from here.", true);
+    return { ok: false, error: "no-selection" };
+  }
+  const { engine = "edge" } = await chrome.storage.sync.get(["engine"]).catch(() => ({}));
+  const chunks = buildEngineChunks(source.text, engine);
+  const start = chunkIndexForSentence(chunks, si);
+  // A grouped voice can start only at a chunk boundary. Give it a new
+  // first chunk and translate its highlight events back to page indices.
+  const trim = chunks[start]?.sentenceStart !== si;
+  readingSource = { ...source, sentenceBase: trim ? si : 0 };
+  return { ok: true, title: data.title, text: trim ? sentences.slice(si).join(" ") : source.text,
+    startChunk: trim ? 0 : start };
 }
 
 // ─── Message Listener ─────────────────────────────────────────────────────────
@@ -153,7 +158,7 @@ async function getReadFromHereResponse() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "getArticleData") {
     const data = extractArticleData();
-    sendResponse(data);
+    sendResponse({ text: data.text, title: data.title });
     return true;
   }
 
@@ -434,7 +439,7 @@ async function setupHighlight() {
     const settings = await chrome.storage.sync.get(["highlightEnabled"]).catch(() => ({}));
     if (!settings || !settings.highlightEnabled) return; // opt-in, off by default
 
-    const data = extractArticleData();
+    const data = readingSource || extractArticleData();
     if (!data || !data.text || !Array.isArray(data.elements) || data.elements.length === 0) return;
 
     const session = buildHighlightSession(data.text, data.elements);
@@ -656,7 +661,7 @@ function applyHighlight(payload) {
   }
   if (!payload || typeof payload.sentence !== "number") return;
 
-  const si = payload.sentence;
+  const si = payload.sentence + (readingSource?.sentenceBase || 0);
   const wi = Math.max(0, Math.floor(payload.word || 0));
 
   if (si === highlight.activeSentence && wi === highlight.activeWord) return;
@@ -782,6 +787,7 @@ const PLAYER_ID = "__pagevoice_player__";
 function handlePlayerUpdate({ state, chunk, totalChunks }) {
   if (state === "stopped") {
     removePlayer();
+    readingSource = null;
     clearHighlight();
     return;
   }

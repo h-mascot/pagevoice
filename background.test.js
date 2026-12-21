@@ -311,3 +311,112 @@ test("popup state identifies paused queue PDFs through teardown and clears the o
   await send("stop");
   assert.equal((await send("getState")).payload.resumeItem, undefined);
 });
+
+// Run the extension's installed scripts in a separate tab realm. Chrome
+// serializes requests AND replies before delivering them across contexts.
+function readingTab({ engine = "local", stale = false, item = false, selection } = {}) {
+  const bg = loadBackground({ hasDocument: true });
+  const wire = value => JSON.parse(JSON.stringify(value));
+  const manifest = require("./manifest.json");
+  bg.chrome.runtime.getManifest = () => wire(manifest);
+  bg.chrome.storage.sync.get = async () => ({ engine });
+  const paragraphs = [
+    "An early train left the station before the sunrise.",
+    "Passengers bought newspapers on the platform.",
+    "Three boats passed under the silver bridge. Then the mist cleared.",
+  ].map(innerText => ({ innerText, tagName: "P" }));
+  const tail = { innerText: "Later they walked home." };
+  const block = item ? { innerText: "Copper lamps lined the pavement.", tagName: "LI", nextElementSibling: tail } : paragraphs[2];
+  const section = {};
+  if (item) block.parentElement = { innerText: block.innerText + " " + tail.innerText, parentElement: section };
+  block.closest = selector => selector.startsWith("p,") ? block : selector.startsWith("section,") ? section : null;
+  const selected = selection ?? block.innerText;
+  const events = {};
+  const body = { appendChild(el) { body.last = el; } };
+  const document = {
+    body, title: "Travel", querySelectorAll: () => paragraphs, querySelector: () => null,
+    getElementById: () => null, addEventListener() {},
+    createElement: () => ({ style: {}, addEventListener(k, fn) { events[k] = fn; },
+      getBoundingClientRect: () => ({ width: 80, height: 20 }), querySelector: () => ({}) }),
+  };
+  let listener, reply;
+  const runtime = {
+    onMessage: { addListener(fn) { listener = fn; } },
+    sendMessage(message, callback) {
+      reply = new Promise(resolve => bg.world.onMessage(wire(message), { tab: { id: 7 } }, result => {
+        callback?.(wire(result));
+        resolve(wire(result));
+      }));
+      return reply;
+    },
+  };
+  const page = vm.createContext({
+    document, chrome: { runtime, storage: bg.chrome.storage },
+    window: { addEventListener() {}, getSelection: () => ({
+      rangeCount: 1, isCollapsed: !selected, toString: () => selected,
+      getRangeAt: () => ({ startContainer: { nodeType: 3, parentElement: block }, startOffset: 0 }),
+    }) },
+    setTimeout: () => 1, clearTimeout() {}, console,
+  });
+  function inject(files) {
+    for (const file of files) vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), page);
+  }
+  if (!stale) inject(manifest.content_scripts[0].js);
+  bg.chrome.scripting.executeScript = async ({ files }) => {
+    if (!files) return [{ result: !!listener }];
+    bg.scripted.push(wire(files));
+    if (!listener) inject(files);
+  };
+  bg.chrome.scripting.insertCSS = async () => {};
+  bg.chrome.tabs.sendMessage = async (_, message, callback) => {
+    if (message.type !== "getReadFromHere") return {};
+    if (!listener) {
+      if (!callback) throw new Error("No receiver");
+      bg.chrome.runtime.lastError = { message: "No receiver" };
+      callback();
+      bg.chrome.runtime.lastError = null;
+      return;
+    }
+    const result = await new Promise(resolve => listener(wire(message), {}, value => resolve(wire(value))));
+    callback?.(result);
+    return result;
+  };
+  async function click() {
+    page.showReadHint({ left: 10, bottom: 80, width: 120 });
+    events.click({ preventDefault() {}, stopPropagation() {} });
+    await reply;
+    return playMessages(bg)[0]?.payload;
+  }
+  return { bg, page, document, click, runtime };
+}
+
+test("stale tab injects the manifest chain and starts on the selected sentence", async () => {
+  const { bg } = readingTab({ stale: true });
+  await bg.run("handleReadFromHere({id:7})");
+  assert.deepEqual(bg.scripted[0], require("./manifest.json").content_scripts[0].js);
+  assert.equal(playMessages(bg)[0].payload.startChunk, 2);
+});
+
+test("bubble to worker to content to play keeps a cross-sentence anchor", async () => {
+  const payload = await readingTab({ selection: "silver bridge. Then the mist" }).click();
+  assert.equal(payload.startChunk, 2);
+});
+
+test("a selected list item reads through the end of its section", async () => {
+  const payload = await readingTab({ item: true }).click();
+  assert.equal(payload.text, "Copper lamps lined the pavement.\n\nLater they walked home.");
+});
+
+test("grouped engines start inside the first chunk at the selected sentence", async () => {
+  for (const engine of ["edge", "openai", "elevenlabs"]) {
+    const payload = await readingTab({ engine }).click();
+    assert.match(payload.text, /^Three boats/);
+    assert.equal(payload.startChunk, 0);
+  }
+});
+
+test("missing selection shows a visible notice instead of silently restarting", async () => {
+  const tab = readingTab({ selection: "" });
+  await tab.click();
+  assert.match(tab.document.body.last.textContent, /select/i);
+});

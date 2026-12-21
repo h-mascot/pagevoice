@@ -850,29 +850,26 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   handleReadFromHere(tab).catch(() => {});
 });
 
-// No anchor / no extractable text → the content script answers ok:false,
-// and playback simply does not start. An anchor the article does not
-// contain answers startChunk 0 — read from the top, never a wrong jump.
 async function handleReadFromHere(tab) {
-  if (!tab || typeof tab.id !== "number") return;
+  if (typeof tab?.id !== "number") return;
   const response = await getReadFromHereFromTab(tab.id);
-  if (!response || !response.ok || !response.text) return;
+  if (!response?.ok || !response.text) return;
   await startPlayback(await pagePlayPayload(tab, response, response.startChunk));
 }
 
-function getReadFromHereFromTab(tabId) {
-  return new Promise(async (resolve) => {
-    // Same injection pattern as extractFromTab: a no-op when the content
-    // script is already on the page (window guard in content.js).
-    try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-    } catch (_) {}
-    await sleep(200);
-    chrome.tabs.sendMessage(tabId, { target: "content", type: "getReadFromHere" }, (response) => {
-      if (chrome.runtime.lastError) return resolve(null);
-      resolve(response);
-    });
-  });
+async function getReadFromHereFromTab(tabId) {
+  // Avoid redeclaring classic-script constants on an already loaded tab.
+  const request = { target: "content", type: "getReadFromHere" };
+  const ask = () => chrome.tabs.sendMessage(tabId, request).catch(() => null);
+  const response = await ask();
+  if (response && !response.needsScripts) return response;
+  const scripts = chrome.runtime.getManifest().content_scripts.find(s => s.js.includes("content.js"));
+  const target = { tabId };
+  try {
+    await chrome.scripting.executeScript({ target, files: scripts.js });
+    if (scripts.css?.length) await chrome.scripting.insertCSS({ target, files: scripts.css });
+  } catch (_) { /* Restricted tab or navigation. Retry the receiver once. */ }
+  return ask();
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
