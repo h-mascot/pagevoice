@@ -98,6 +98,23 @@ function loadBackground({ hasDocument = false } = {}) {
 
 const ARTICLE = { text: "First sentence. Second sentence.", engine: "edge", voice: "v", speed: 1, tabId: 7 };
 
+test("viewer classification checks only the final PDF path suffix", async () => {
+  const bg = loadBackground();
+  const wire = value => JSON.parse(JSON.stringify(value));
+  for (const [url, code] of [
+    ["file:///a.PDF#page=2", "pdf-viewer"],
+    ["https://example.test/a.pDf?dl#p", "pdf-viewer"],
+    ["https://pdf.example.test/pdf?q=a.pdf#x.pdf", "no-text"],
+    ["https://example.test/a.pdf/notes", "no-text"],
+    ["https://example.test/a.pdf.html", "no-text"],
+    ["invalid.pdf", "no-text"], [null, "no-text"],
+  ]) {
+    const request = { target: "background", type: "extractionFailure", payload: { url } };
+    const result = wire(await bg.send(wire(request)));
+    assert.equal(result.code, code, url);
+  }
+});
+
 async function playThenPauseAtChunk(bg, chunk) {
   await bg.send({ target: "background", type: "play", payload: ARTICLE });
   await bg.send({

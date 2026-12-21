@@ -155,6 +155,7 @@ const playBtn       = document.getElementById("playBtn");
 const pauseBtn      = document.getElementById("pauseBtn");
 const stopBtn       = document.getElementById("stopBtn");
 const statusEl      = document.getElementById("status");
+const viewerImport  = document.getElementById("viewerImport");
 const articleTitle  = document.getElementById("articleTitle");
 const progressInfo  = document.getElementById("progressInfo");
 const engineLabel   = document.getElementById("engineLabel");
@@ -492,9 +493,12 @@ playBtn.addEventListener("click", async () => {
 
     await sleep(200);
 
-    chrome.tabs.sendMessage(tab.id, { action: "getArticleData" }, (response) => {
-      if (chrome.runtime.lastError || !response?.text) {
-        setStatus("Could not extract text — try refreshing the page.", true);
+    chrome.tabs.sendMessage(tab.id, { action: "getArticleData" }, async (response) => {
+      if (chrome.runtime.lastError || !response?.text?.trim()) {
+        const result = await chrome.runtime.sendMessage({
+          target: "background", type: "extractionFailure", payload: { url: tab.url },
+        }).catch(() => null);
+        showExtractionFailure(result);
         setUIState("stopped");
         return;
       }
@@ -715,6 +719,10 @@ async function importPdfFile(file) {
   }
 }
 
+viewerImport.addEventListener("click", () => {
+  queueBtn.click();
+  pdfImportBtn.click();
+});
 pdfImportBtn.addEventListener("click", () => pdfFileInput.click());
 
 pdfFileInput.addEventListener("change", () => {
@@ -754,7 +762,7 @@ saveQueueBtn.addEventListener("click", () => {
           saveQueueBtn.disabled = false;
           if (chrome.runtime.lastError) { setStatus("Could not save — try again.", true); return; }
           if (res?.ok) setStatus("Saved to queue ✓");
-          else setStatus(res?.error || "Could not extract text on this page.", true);
+          else showExtractionFailure(res);
         }
       );
     } catch (err) {
@@ -826,7 +834,13 @@ function setUIState(state) {
   }
 }
 
+function showExtractionFailure(result) {
+  setStatus(extractionMessage(result), true);
+  viewerImport.hidden = result?.code !== "pdf-viewer";
+}
+
 function setStatus(text, isError = false) {
+  viewerImport.hidden = true;
   statusEl.textContent = text;
   statusEl.classList.toggle("error", isError);
 }
