@@ -47,6 +47,74 @@ pill shows the sentence with the current word highlighted; drag it anywhere
 menu to bring it back to bottom-centre. Both shortcuts can be rebound. The
 Chrome extension and its store zip are unchanged.
 
+## v2.2.10 — unreleased
+
+Nine fixes on top of the previous release candidate, gathered for the first
+store submission. Most came out of the owner's testing round on it: what the
+popup and the selection bubble show now reflects the shortcuts Chrome
+actually assigned, playback starts where the reader means it to, and the
+highlight no longer drifts after a rebuilt session.
+
+### Fixed
+
+- **The popup shows the shortcuts Chrome actually assigned** (issue #53).
+  The four bindings are read from `chrome.commands.getAll()` when the popup
+  opens instead of the manifest's suggested keys; a command another
+  extension already owns shows "Not set" with a link to
+  chrome://extensions/shortcuts.
+- **A PDF open in Chrome's own viewer gets a working answer** (issue #55).
+  Play and Save to queue recognise the browser's PDF viewer, explain that
+  no text can be extracted there, and offer Import PDF, which opens the
+  queue's existing file picker.
+- **Play names a paused reading from another document** (issue #57). When
+  the paused article or queued PDF is not the active tab, the popup names
+  it and offers "Read this page instead", which extracts the active page
+  first, then stops the previous session and starts at its first sentence;
+  an unreadable page leaves the previous reading paused.
+- **Read from here starts at the selected sentence** (issue #59).
+  Selections are matched across sentences and case differences, the
+  selected block and its section are kept when extraction omitted them,
+  and grouped voices start at the selected sentence; a notice appears when
+  the selection is gone.
+- **Play starts at the article and skips navigation, banners and author
+  lines** (issue #61). Paragraphs are ranked by article markup, length,
+  count and link density, hidden content is excluded, and speech and
+  highlighting use the same paragraphs. Chrome's shared article extractor
+  remains the fallback when there is no clear article; this is a heuristic,
+  and unusual layouts can still include unrelated text.
+- **The selection bubble shows the assigned Read-from-here shortcut or
+  "Not set"** (issue #62). The bubble asks the service worker for Chrome's
+  current shortcuts each time it opens and stays clickable either way; a
+  late reply cannot update a newer bubble.
+- **The highlight no longer shifts by one character after a rebuilt
+  session** (issue #66). Unwrapping sentence spans left separators in
+  separate text nodes that the next text walk skipped; each affected
+  parent is now normalised after all spans are removed, and the active
+  highlight is rechecked after the settings read so overlapping playback
+  updates cannot wrap the same text twice.
+- **The page is told a session ended before the offscreen document
+  closes** (issue #67). One `stopped` update now reaches the page before
+  the close delay, so the finished selection's highlight is cleared before
+  the next Play and a delayed duplicate cannot remove the new session's
+  player.
+
+### Changed
+
+- **Word highlighting is on by default; the switch stays** (issue #70).
+  A missing `highlightEnabled` key now means on, and off only when the
+  stored value is exactly `false`. This replaces the opt-in default that
+  issue #4 asked for — the owner decided people should get highlighting
+  and switch it off if they want, not opt in.
+
+373 tests, all green at baseline speed.
+
+### Not yet tested
+
+Not yet exercised on Windows Chrome — the owner's test machine; her retest
+of this version is the release's verification round. The browser checks for
+the page-side fixes used the built-in local voice plus a simulated voice
+that packs two sentences per chunk, not the online voices.
+
 ## v2.2.9 — 2026-12-05
 
 Fixes issue #42. With an ElevenLabs API key entered, PageVoice asked
