@@ -90,6 +90,12 @@ body {
   -webkit-box-orient: vertical;
 }
 
+.article-title.resume {
+  display: block;
+  max-height: none;
+  overflow-wrap: anywhere;
+}
+
 .article-meta {
   display: flex;
   align-items: center;

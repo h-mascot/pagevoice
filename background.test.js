@@ -279,3 +279,35 @@ test("the play-pause hotkey still pauses and still restarts a stale playing stat
   assert.equal(bg.scripted.length, 1, "the current tab is read through the scripting API");
   assert.equal(playMessages(bg).length, playsBefore + 1);
 });
+
+test("a saved reading without playback state can resume until stopped or finished", async () => {
+  const bg = loadBackground();
+  const wire = value => JSON.parse(JSON.stringify(value));
+  const send = async (type, payload) => wire(await bg.send(wire({ target: "background", type, payload })));
+  bg.session.lastPlayPayload = { ...ARTICLE, title: "Alder", url: "https://a.test/", startChunk: 2 };
+  const restored = (await send("getState")).payload;
+  assert.equal(restored.state, "paused");
+  assert.deepEqual(restored.resumeItem, { title: "Alder", url: "https://a.test/", tabId: 7 });
+  await send("resume");
+  assert.equal(playMessages(bg).at(-1).payload.startChunk, 2);
+  await send("stateUpdate", { state: "stopped", statusText: "Finished ✓" });
+  const finished = (await send("getState")).payload;
+  assert.equal(finished.state, "stopped");
+  assert.equal(finished.resumeItem, undefined);
+});
+
+test("popup state identifies paused queue PDFs through teardown and clears the offer on Stop", async () => {
+  const bg = loadBackground();
+  const wire = value => JSON.parse(JSON.stringify(value));
+  const send = async (type, payload) => wire(await bg.send(wire({ target: "background", type, payload })));
+  seedQueue(bg, { ...QUEUE_ITEM, url: "pdf:guide.pdf", title: "Guide" });
+  await send("queuePlay", { id: QUEUE_ITEM.id });
+  await send("pause");
+  bg.world.documentExists = false;
+  const expected = { title: "Guide", url: "pdf:guide.pdf" };
+  assert.deepEqual((await send("getState")).payload.resumeItem, expected);
+  await send("stateUpdate", { state: "paused", statusText: "Paused" });
+  assert.deepEqual(bg.sent.findLast(m => m.type === "stateUpdate").payload.resumeItem, expected);
+  await send("stop");
+  assert.equal((await send("getState")).payload.resumeItem, undefined);
+});
