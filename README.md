@@ -116,7 +116,8 @@ is separate — the queue keeps its own place.
 
 ### Word highlighting
 
-Opt in from Settings (**Highlight words while reading**). The sentence being
+On by default. Switch it off in Settings (**Highlight words while reading**)
+if you don't want it. The sentence being
 read is highlighted with word-level tracking and auto-scroll; it stays in
 sync across engines and playback speeds and clears instantly if you turn it
 off.
