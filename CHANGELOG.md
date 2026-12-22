@@ -47,6 +47,39 @@ pill shows the sentence with the current word highlighted; drag it anywhere
 menu to bring it back to bottom-centre. Both shortcuts can be rebound. The
 Chrome extension and its store zip are unchanged.
 
+## v2.2.11 — unreleased
+
+One fix out of the owner's retest round on v2.2.10.
+
+### Fixed
+
+- **Play starts at the chapter text on verse-style pages, not at the version
+  copyright block** (issue #74). On bible.com the reader keeps its chapter
+  text in inline verse spans (a verse-number label span followed by a text
+  content span, grouped into paragraph divs inside `div[chapter-content]` —
+  structure verified against the owner's saved copy of the page), so no verse
+  was ever a `<p>` row and the extractor's only qualifying rows were the
+  version copyright block's three paragraphs, which come first in document
+  order. Paragraph rows now also come from paragraph-like blocks (block
+  elements whose content is inline text only: `p`, `div`, `blockquote`),
+  with the same clutter and link-ratio ranking as before. The version
+  copyright block is never read as the start of the article: containers whose
+  own name marks them as a copyright notice are clutter, and trailing
+  copyright/licence notice paragraphs are dropped while real content exists.
+  Verse numbers are separated from the verse text (the label span and the
+  content span sit next to each other with no whitespace, which glued into
+  "1In the beginning") and a bare chapter-number label is never read as a
+  sentence of its own. Nothing is keyed on the site's build-hash class
+  prefixes. News, blog, short and list pages keep their start points.
+
+### Not yet tested
+
+- The real bible.com page could not be loaded by automation: it serves an
+  image CAPTCHA to automated browsers, and the challenge was not bypassed.
+  The fix is verified against local fixture pages modelled on the owner's
+  saved copy of the page (unit suite, control gate, page rig); the owner's
+  retest on the live page is the final check and is pending.
+
 ## v2.2.10 — unreleased
 
 Nine fixes on top of the previous release candidate, gathered for the first

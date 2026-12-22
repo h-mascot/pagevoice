@@ -17,6 +17,53 @@ window.__pagevoice_loaded__ = true;
 
 // ─── Article Extraction ───────────────────────────────────────────────────────
 
+// Paragraph rows cannot come from <p> alone (issue #74): bible.com keeps its
+// chapter text in inline verse spans grouped into paragraph-like blocks, so
+// the rows are leaf blocks — block elements whose content is inline text
+// only. Anything that itself contains a block element is a wrapper, and its
+// innermost blocks become the rows instead. The ranked filtering in
+// lib/pv-article.js applies to these rows exactly as it does to <p>.
+// List items stay out: on list-bearing pages the article must keep reading
+// exactly what it read before (the page rig pins sentence positions).
+const PARAGRAPH_ROW_SELECTOR = "p, div, blockquote";
+
+function paragraphRowCandidates() {
+  const rows = [];
+  for (const el of document.querySelectorAll(PARAGRAPH_ROW_SELECTOR)) {
+    if (el.querySelector?.(PV_HIGHLIGHT_BLOCK_SELECTOR)) continue;
+    rows.push(el);
+  }
+  return rows;
+}
+
+// A row's read text, assembled from its text nodes with the SAME boundary
+// rule buildWalkMap applies (below), so speech and highlight alignment agree
+// exactly. Verse-style readers put the verse number in a sibling span right
+// before the text span with no whitespace between them — without this rule
+// the number glues onto the first word ("1In the beginning", issue #74).
+// A digit→letter junction across a text-node boundary becomes a space; text
+// inside one node is never touched. Falls back to innerText for hosts
+// without a normal childNodes tree.
+function rowText(el) {
+  let text = "";
+  const visit = (node) => {
+    for (const child of node.childNodes || node.children || []) {
+      if (typeof child.nodeValue === "string") {
+        if (text && /\d/.test(text.slice(-1))) {
+          const first = (child.nodeValue.match(/\S/) || [""])[0];
+          if (/\p{L}/u.test(first)) text += " ";
+        }
+        text += child.nodeValue;
+      } else if (child.childNodes || child.children) {
+        visit(child);
+      }
+    }
+  };
+  visit(el);
+  if (!text) return (el.innerText || "").trim();
+  return text.replace(/\s+/g, " ").trim();
+}
+
 // Returns { text, title, elements }: `elements` are the DOM nodes the text
 // was extracted from (paragraph list, matched container, or body) — the
 // word-highlighting pass (issue #4) walks exactly these so its sentence
@@ -79,7 +126,7 @@ function extractArticleData() {
 function pageArticleData() {
   if (typeof articleParagraphs !== "function") return extractArticleData();
   const title = document.querySelector("h1")?.innerText.trim() || document.title.trim();
-  const paragraphs = Array.from(document.querySelectorAll("p"));
+  const paragraphs = paragraphRowCandidates();
   const descriptors = new Map();
   const rows = paragraphs.map(el => {
     const path = [];
@@ -97,7 +144,7 @@ function pageArticleData() {
       }
       path.push(descriptors.get(node));
     }
-    const text = el.innerText.trim();
+    const text = rowText(el);
     const links = Array.from(el.querySelectorAll?.("a") || [])
       .reduce((n, link) => n + link.innerText.trim().length, 0);
     return { el, text, path, links: Math.min(text.length, links) };
@@ -625,6 +672,12 @@ function buildWalkMap(nodes) {
     if (prevBlock && blockKey && blockKey !== prevBlock &&
         !/\s/.test(text.slice(-1))) {
       emit(" ", null, -1);
+    } else if (prevBlock && blockKey && blockKey === prevBlock &&
+        /\d/.test(text.slice(-1))) {
+      // Same rule as rowText(): a digit→letter junction across a text-node
+      // boundary is a glued verse number, never a word ("1In", issue #74).
+      const first = (node.nodeValue.match(/\S/) || [""])[0];
+      if (/\p{L}/u.test(first)) emit(" ", null, -1);
     }
     prevBlock = blockKey;
 
