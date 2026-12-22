@@ -17,6 +17,108 @@ window.__pagevoice_loaded__ = true;
 
 // ─── Article Extraction ───────────────────────────────────────────────────────
 
+// Paragraph rows cannot come from <p> alone (issue #74): bible.com keeps its
+// chapter text in inline verse spans grouped into paragraph-like blocks, so
+// the rows are leaf blocks — block elements whose content is inline text
+// only. Anything that itself contains a block element is a wrapper, and its
+// innermost blocks become the rows instead. The ranked filtering in
+// lib/pv-article.js applies to these rows exactly as it does to <p>.
+// List items stay out: on list-bearing pages the article must keep reading
+// exactly what it read before (the page rig pins sentence positions).
+const PARAGRAPH_ROW_SELECTOR = "p, div, blockquote";
+
+function paragraphRowCandidates() {
+  const rows = [];
+  for (const el of document.querySelectorAll(PARAGRAPH_ROW_SELECTOR)) {
+    if (el.querySelector?.(PV_HIGHLIGHT_BLOCK_SELECTOR)) continue;
+    rows.push(el);
+  }
+  return rows;
+}
+
+// A row's read text: exactly el.innerText after whitespace collapse, with
+// ONE intended difference — a digit→letter junction across a text-node
+// boundary becomes a space. Verse-style readers put the verse number in a
+// sibling span right before the text span with no whitespace between them;
+// without the junction rule the number glues onto the first word ("1In the
+// beginning", issue #74). Opening quotation marks count as word starts so a
+// verse beginning `26"I baptize` is not read glued either. The walk applies
+// innerText's rules so speech and highlight alignment agree exactly:
+// unrendered elements contribute nothing, <br> is a line break, and a
+// block-level element child starts a line before and after itself.
+function isRendered(el) {
+  if (!el) return false;
+  if (typeof el.checkVisibility === "function") {
+    // Chrome answers true for a visibility:hidden element with no options
+    // (probe: diag-20261222/checkvisibility-probe.log); innerText leaves
+    // that text out, so ask explicitly (review round 2, F1). display:none
+    // and the hidden attribute are checked either way.
+    try { return el.checkVisibility({ visibilityProperty: true }); } catch (e) { /* fall through */ }
+  }
+  for (let n = el, i = 0; n && i < 50; i++, n = n.parentElement) {
+    if (n.hidden === true ||
+        (typeof n.getAttribute === "function" && n.getAttribute("hidden") !== null)) return false;
+    const style = typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+      ? window.getComputedStyle(n) : null;
+    if (style && (style.display === "none" || style.visibility === "hidden")) return false;
+    const inline = typeof n.getAttribute === "function" ? (n.getAttribute("style") || "") : "";
+    if (/display\s*:\s*none/i.test(inline) || /visibility\s*:\s*hidden/i.test(inline)) return false;
+  }
+  return true;
+}
+
+// Chrome resolves this from computed styles; hosts without getComputedStyle
+// (unit fixtures) fall back to the default block tags. INLINE-LEVEL values
+// are never boundaries (review round 2, F3): innerText puts no line break
+// around inline-block / inline-flex / inline-grid / inline-table children,
+// and display:contents boxes contribute no box of their own.
+const INLINE_LEVEL_DISPLAYS = new Set([
+  "inline", "contents", "inline-block", "inline-flex", "inline-grid", "inline-table",
+]);
+
+function isBlockLevelDisplay(el) {
+  try {
+    const style = typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+      ? window.getComputedStyle(el) : null;
+    if (style && style.display) return !INLINE_LEVEL_DISPLAYS.has(style.display);
+  } catch (e) { /* fall through */ }
+  return /^(P|DIV|LI|UL|OL|SECTION|ARTICLE|ASIDE|HEADER|FOOTER|NAV|H[1-6]|BLOCKQUOTE|TABLE|THEAD|TBODY|TR|TD|TH|PRE|DL|DT|DD|FIGURE|FIGCAPTION|HR|FORM|MAIN|FIELDSET|DETAILS|SUMMARY)$/.test(el.tagName || "");
+}
+
+// A digit→letter junction across a text-node boundary is a glued verse
+// number, never a word. An opening quotation mark starts a word too.
+const OPENS_LIKE_WORD = /[\p{L}\u201c\u2018"']/u;
+
+function rowText(el) {
+  if (!isRendered(el)) return "";
+  let text = "";
+  const append = (value) => {
+    if (text && /\d/.test(text.slice(-1))) {
+      const first = (value.match(/\S/) || [""])[0];
+      if (OPENS_LIKE_WORD.test(first)) text += " ";
+    }
+    text += value;
+  };
+  const visit = (node) => {
+    for (const child of node.childNodes || node.children || []) {
+      if (typeof child.nodeValue === "string") {
+        if (!isRendered(child.parentElement)) continue;
+        append(child.nodeValue);
+      } else if (child.tagName === "BR") {
+        text += "\n";
+      } else if (child.childNodes || child.children) {
+        if (!isRendered(child)) continue;
+        if (isBlockLevelDisplay(child)) text += "\n";
+        visit(child);
+        if (isBlockLevelDisplay(child)) text += "\n";
+      }
+    }
+  };
+  visit(el);
+  if (!text) return (el.innerText || "").trim();
+  return text.replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").trim();
+}
+
 // Returns { text, title, elements }: `elements` are the DOM nodes the text
 // was extracted from (paragraph list, matched container, or body) — the
 // word-highlighting pass (issue #4) walks exactly these so its sentence
@@ -79,7 +181,7 @@ function extractArticleData() {
 function pageArticleData() {
   if (typeof articleParagraphs !== "function") return extractArticleData();
   const title = document.querySelector("h1")?.innerText.trim() || document.title.trim();
-  const paragraphs = Array.from(document.querySelectorAll("p"));
+  const paragraphs = paragraphRowCandidates();
   const descriptors = new Map();
   const rows = paragraphs.map(el => {
     const path = [];
@@ -97,7 +199,7 @@ function pageArticleData() {
       }
       path.push(descriptors.get(node));
     }
-    const text = el.innerText.trim();
+    const text = rowText(el);
     const links = Array.from(el.querySelectorAll?.("a") || [])
       .reduce((n, link) => n + link.innerText.trim().length, 0);
     return { el, text, path, links: Math.min(text.length, links) };
@@ -570,34 +672,44 @@ function nearestAlignedBefore(alignment, idx, maxBack) {
 }
 
 // Visible text nodes under the extraction roots, in document order.
+// Collected in document order with the same innerText rules rowText applies,
+// so the walk text equals the read text (issue #74 review): text inside
+// unrendered elements is skipped, and a <br> or a block-level element child
+// marks a boundary — the next text node carries __pvBoundary and buildWalkMap
+// emits the block separator for it.
 function collectHighlightNodes(elements) {
   const nodes = [];
   const seen = new Set();
 
+  const isBoundaryElement = (el) =>
+    el.tagName === "BR" || isBlockLevelDisplay(el);
+
   for (const root of elements) {
     if (!root) continue;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        const parent = node.parentElement;
-        if (!parent) return NodeFilter.FILTER_REJECT;
-        if (parent.closest("#__pagevoice_player__")) return NodeFilter.FILTER_REJECT;
-        const tag = parent.tagName;
-        if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ||
-            tag === "NOSCRIPT" || tag === "TEXTAREA") {
-          return NodeFilter.FILTER_REJECT;
+    let boundary = false;
+    const visit = (el) => {
+      if (el.closest?.("#__pagevoice_player__")) return;
+      const tag = el.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ||
+          tag === "NOSCRIPT" || tag === "TEXTAREA") return;
+      for (const child of el.childNodes || el.children || []) {
+        if (typeof child.nodeValue === "string") {
+          if (!child.nodeValue || !child.nodeValue.trim()) continue;
+          if (!isRendered(child.parentElement)) continue;
+          if (!seen.has(child)) {
+            seen.add(child);
+            child.__pvBoundary = boundary;
+            nodes.push(child);
+          }
+          boundary = false;
+        } else if (child.childNodes || child.children) {
+          if (isBoundaryElement(child)) boundary = true;
+          visit(child);
+          if (isBoundaryElement(child)) boundary = true;
         }
-        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    });
-
-    let node;
-    while ((node = walker.nextNode())) {
-      if (!seen.has(node)) {
-        seen.add(node);
-        nodes.push(node);
       }
-    }
+    };
+    visit(root);
   }
 
   return nodes;
@@ -625,6 +737,18 @@ function buildWalkMap(nodes) {
     if (prevBlock && blockKey && blockKey !== prevBlock &&
         !/\s/.test(text.slice(-1))) {
       emit(" ", null, -1);
+    } else if (prevBlock && blockKey && blockKey === prevBlock) {
+      if (node.__pvBoundary && !/\s/.test(text.slice(-1))) {
+        // A <br> or a block-level child sat between the two nodes: the same
+        // separator as between blocks, matching rowText's line break (the
+        // alignment source collapses it to a space), issue #74 review.
+        emit(" ", null, -1);
+      } else if (/\d/.test(text.slice(-1))) {
+        // Same rule as rowText(): a digit→letter junction across a text-node
+        // boundary is a glued verse number, never a word ("1In", issue #74).
+        const first = (node.nodeValue.match(/\S/) || [""])[0];
+        if (OPENS_LIKE_WORD.test(first)) emit(" ", null, -1);
+      }
     }
     prevBlock = blockKey;
 

@@ -47,6 +47,66 @@ pill shows the sentence with the current word highlighted; drag it anywhere
 menu to bring it back to bottom-centre. Both shortcuts can be rebound. The
 Chrome extension and its store zip are unchanged.
 
+## v2.2.11 — unreleased
+
+One fix out of the owner's retest round on v2.2.10, plus three ordinary-page
+regressions caught in the round's review and fixed in the same PR.
+
+### Fixed
+
+- **Play starts at the chapter text on verse-style pages, not at the version
+  copyright block** (issue #74). On bible.com the reader keeps its chapter
+  text in inline verse spans (a verse-number label span followed by a text
+  content span, grouped into paragraph divs inside `div[chapter-content]` —
+  structure verified against the owner's saved copy of the page), so no verse
+  was ever a `<p>` row and the extractor's only qualifying rows were the
+  version copyright block's three paragraphs, which come first in document
+  order. Paragraph rows now also come from paragraph-like blocks (block
+  elements whose content is inline text only: `p`, `div`, `blockquote`),
+  with the same clutter and link-ratio ranking as before. The version
+  copyright block is never read as the start of the article: containers whose
+  own name marks them as a copyright notice are clutter, and copyright and
+  licence notices are dropped as whole rows only in the leading and trailing
+  runs of the row list — a copyright phrase inside a content paragraph is
+  article text and is never dropped, and a page made only of notices still
+  reads them. Verse numbers are separated from the verse text (the label span
+  and the content span sit next to each other with no whitespace, which glued
+  into "1In the beginning") and a bare chapter-number label is never read as
+  a sentence of its own. Nothing is keyed on the site's build-hash class
+  prefixes. News, blog, short and list pages keep their start points.
+- **A paragraph's read text is exactly its rendered text** (review round).
+  The row text follows innerText's rules so ordinary pages read correctly:
+  text hidden with `display:none` or `visibility:hidden` (on the element or
+  an ancestor) is never read — Chrome's `checkVisibility()` only notices
+  `visibility:hidden` when asked with `{ visibilityProperty: true }` — and
+  `<br>` reads as a line break. Only block-level element children start a
+  line before and after themselves; inline-level children (`inline`,
+  `contents`, `inline-block`, `inline-flex`, `inline-grid`, `inline-table`)
+  stay inside the line. A digit-to-letter junction across a text-node
+  boundary is still read with a space (the verse-number rule above; an
+  opening quotation mark counts as a word start, so `26"I baptize` is not
+  glued). The highlight walk applies the same rules — hidden text never
+  highlights, and a sentence after a `<br>` or block child is highlighted
+  on its own words. The collector also skips the in-page player's own text
+  by its id selector, and a `content-visibility:auto` section far below the
+  first screen keeps being read.
+- **A real-browser extraction rig guards the extractor** (review round).
+  `scripts/pv-extract-fixture-rig.py` drives the packaged build in Chromium
+  against twelve fixture pages in `scripts/fixtures/` through the real
+  `getArticleData` popup message and asserts the full extracted text (the
+  `content-visibility:auto` page by its closing sentence and 29 blocks, the
+  verse page by three rule checks); the verse rig gains highlight cases for
+  a paragraph with a `<br>` and a hidden span, and for a paragraph with a
+  `visibility:hidden` span and an inline-block glued word.
+
+### Not yet tested
+
+- The real bible.com page could not be loaded by automation: it serves an
+  image CAPTCHA to automated browsers, and the challenge was not bypassed.
+  The fix is verified against local fixture pages modelled on the owner's
+  saved copy of the page (unit suite, control gate, page rig); the owner's
+  retest on the live page is the final check and is pending.
+
 ## v2.2.10 — unreleased
 
 Nine fixes on top of the previous release candidate, gathered for the first

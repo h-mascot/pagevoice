@@ -191,3 +191,15 @@ class Text {
     return tail;
   }
 }
+
+// Review round 2 (F2): the collector's player guard must be an ID selector.
+// A type selector ("__pagevoice_player__") never matches the player element,
+// which carries that string as its id — Chrome's own answer
+// (diag-20261222/checkvisibility-probe.log: playerMatchesTypeSelector false,
+// playerMatchesIdSelector true). main shipped the id selector.
+test("collectHighlightNodes guards the player with the id selector (review round 2)", () => {
+  const src = fs.readFileSync(require.resolve("./content.js"), "utf8");
+  const fn = src.match(/function collectHighlightNodes[\s\S]*?\n}/)[0];
+  assert.ok(fn.includes("#__pagevoice_player__"),
+    "collectHighlightNodes must skip #__pagevoice_player__ by id selector");
+});
