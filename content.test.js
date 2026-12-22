@@ -176,7 +176,19 @@ class Element {
   }
 }
 
+test("comments inside words contribute neither speech nor highlight boundaries", () => {
+  const context = loadContent();
+  const paragraph = new Element();
+  paragraph.appendChild(new Text("The har"));
+  paragraph.appendChild({ nodeType: 8, nodeValue: "lit-part", childNodes: [], parentElement: paragraph });
+  paragraph.appendChild(new Text("bour opened."));
+  assert.equal(context.rowText(paragraph), "The harbour opened.");
+  const nodes = context.collectHighlightNodes([paragraph]);
+  assert.equal(context.buildWalkMap(nodes).text, "The harbour opened.");
+});
+
 class Text {
+  get nodeType() { return 3; }
   get nodeValue() { return this.value; }
   get parentElement() { return this.parentNode; }
   constructor(value) { this.value = value; this.parentNode = null; }

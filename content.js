@@ -101,12 +101,12 @@ function rowText(el) {
   };
   const visit = (node) => {
     for (const child of node.childNodes || node.children || []) {
-      if (typeof child.nodeValue === "string") {
+      if (child.nodeType === 3) {
         if (!isRendered(child.parentElement)) continue;
         append(child.nodeValue);
       } else if (child.tagName === "BR") {
         text += "\n";
-      } else if (child.childNodes || child.children) {
+      } else if (child.nodeType === 1) {
         if (!isRendered(child)) continue;
         if (isBlockLevelDisplay(child)) text += "\n";
         visit(child);
@@ -200,9 +200,26 @@ function pageArticleData() {
       path.push(descriptors.get(node));
     }
     const text = rowText(el);
-    const links = Array.from(el.querySelectorAll?.("a") || [])
+    const anchors = Array.from(el.querySelectorAll?.("a") || []);
+    const links = anchors
       .reduce((n, link) => n + link.innerText.trim().length, 0);
-    return { el, text, path, links: Math.min(text.length, links) };
+    // Text of the row that lives OUTSIDE the anchors (link text excluded,
+    // whatever the nesting). The breadcrumb rule in lib/pv-article.js
+    // judges only this part: NPR text's slug line is two links whose only
+    // other content is a ">" separator and source whitespace.
+    let textOutsideLinks = "";
+    const collectOutside = (node) => {
+      for (const child of node.childNodes || node.children || []) {
+        if (child.nodeType === 3) {
+          textOutsideLinks += child.nodeValue || "";
+        } else if (child.nodeType === 1 && child.tagName !== "A") {
+          collectOutside(child);
+        }
+      }
+    };
+    collectOutside(el);
+    return { el, text, path, links: Math.min(text.length, links),
+      linkCount: anchors.length, textOutsideLinks };
   });
   const selected = articleParagraphs(rows);
   if (!selected?.length) return { ...extractArticleData(), title };
@@ -693,7 +710,7 @@ function collectHighlightNodes(elements) {
       if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ||
           tag === "NOSCRIPT" || tag === "TEXTAREA") return;
       for (const child of el.childNodes || el.children || []) {
-        if (typeof child.nodeValue === "string") {
+        if (child.nodeType === 3) {
           if (!child.nodeValue || !child.nodeValue.trim()) continue;
           if (!isRendered(child.parentElement)) continue;
           if (!seen.has(child)) {
@@ -702,7 +719,7 @@ function collectHighlightNodes(elements) {
             nodes.push(child);
           }
           boundary = false;
-        } else if (child.childNodes || child.children) {
+        } else if (child.nodeType === 1) {
           if (isBoundaryElement(child)) boundary = true;
           visit(child);
           if (isBoundaryElement(child)) boundary = true;
