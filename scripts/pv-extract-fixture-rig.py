@@ -1,6 +1,8 @@
 """Real-browser extraction rig: drives a PACKAGED PageVoice build in Chromium
 against the local fixture pages in scripts/fixtures/ and asserts the FULL
-extracted article text through the real `getArticleData` popup message.
+extracted article text through the real `getArticleData` popup message
+(12 pages: 9 with exact expected text, content-visibility-auto guarded by
+its closing sentence and block count, verse-inline by three rule checks).
 
 Technique (same as the review's pv-page-extract-saved.py): the unpacked
 extension is loaded with --load-extension, a fixture page is served on
@@ -74,6 +76,15 @@ EXPECTED = {
         "Prices are set before the sun is fully up. A chalkboard by the scale carries the "
         "morning's numbers, rewritten twice before eight.\n\n"
         "By nine the stalls are quiet again, and the boats go out a second time.",
+    "hidden-visibility":
+        "Day tickets cost twelve pounds for adults.\n\n"
+        "The winter timetable lists two sailings a day, and the office keeps notes in a drawer by the door.\n\n"
+        "A third paragraph is here so that the article has enough ordinary rows to be read from the first "
+        "sentence to the last one without any trouble.",
+    "inline-block":
+        "Glued letters: abc and a pill pill here.\n\n"
+        "Second paragraph: the ferry leaves at nine and returns before the afternoon tide uncovers the slipway.\n\n"
+        "Third paragraph: tickets are sold at the kiosk beside the fish market until half past eight in the evening.",
 }
 
 
@@ -127,6 +138,30 @@ def main():
                 print("      expected:", json.dumps(expected[:120]), "…")
                 print("      actual:  ", json.dumps((text or "")[:120]), "…")
                 failed.append(page)
+
+        # A content-visibility:auto section far below the first screen is
+        # rendered text for innerText — the { visibilityProperty: true }
+        # option in isRendered() must not start dropping it. Guard: the
+        # article still ends with its last sentence and keeps all 29 blocks.
+        doc.goto(base + "/content-visibility-auto.html")
+        doc.bring_to_front()
+        tab = wait(lambda: pop.evaluate(
+            "async()=> (await chrome.tabs.query({active:true,currentWindow:true}))[0].id"))
+        cv_text = pop.evaluate(
+            "async tid => (await chrome.tabs.sendMessage(tid, {action:'getArticleData'})).text", tab)
+        (out / "extract-rig" / "content-visibility-auto").mkdir(parents=True, exist_ok=True)
+        (out / "extract-rig" / "content-visibility-auto" / "extracted.txt").write_text(cv_text or "")
+        blocks = (cv_text or "").split("\n\n")
+        cv_checks = [
+            ("ends with the closing sentence",
+             (cv_text or "").rstrip().endswith("this closing sentence ends the article about the storm.")),
+            ("keeps all 29 paragraph blocks", len(blocks) == 29),
+        ]
+        for name, ok in cv_checks:
+            print("  ", "PASS" if ok else "FAIL", "extract content-visibility-auto -", name,
+                  f"({len(cv_text or '')} chars, {len(blocks)} blocks)")
+        if not all(ok for _, ok in cv_checks):
+            failed.append("content-visibility-auto")
 
         # Verse-style row: the number must be separated from the verse text
         # and the copyright block must stay out of the read text.

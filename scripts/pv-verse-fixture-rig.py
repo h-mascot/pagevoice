@@ -16,10 +16,14 @@ Cases
              (scripts/fixtures/br-hidden-highlight.html): the sentence after
              the <br> highlights on its own words, the hidden sentence is
              never spoken or highlighted
+  vis_ib     ordinary page with a visibility:hidden span and an inline-block
+             glued word (scripts/fixtures/vis-ib-hidden.html): the hidden
+             sentence is never spoken or highlighted, and "abc" stays inside
+             its sentence as one word
 
 Usage:
   PYTHONPATH= E=<evidence dir> W=<unpacked extension dir> \
-    python3 -u scripts/pv-verse-fixture-rig.py play rfh_verse br_hidden
+    python3 -u scripts/pv-verse-fixture-rig.py play rfh_verse br_hidden vis_ib
 Exit code 0 only when every check passes.
 """
 import functools
@@ -182,7 +186,8 @@ def main(cases):
                 pop = c.pages[0]
                 doc = c.new_page()
                 cdp = c.new_cdp_session(pop)
-                doc.goto(base + ("/br-hidden.html" if case == "br_hidden" else "/verse.html"))
+                doc.goto(base + ("/br-hidden.html" if case == "br_hidden"
+                                 else "/vis-ib.html" if case == "vis_ib" else "/verse.html"))
                 sw = next((w for w in c.service_workers if w.url.endswith("/background.js")), None) or \
                     c.wait_for_event("serviceworker", predicate=lambda w: w.url.endswith("/background.js"))
                 expected_version = json.loads(pathlib.Path(root, "manifest.json").read_text())["version"]
@@ -298,8 +303,28 @@ def main(cases):
                         ("the hidden sentence never highlights",
                          not any("nothing at all" in h[1] for h in doc.evaluate("trace"))),
                     ]
-                else:
-                    raise SystemExit("unknown case " + case)
+                elif case == "vis_ib":
+                    popup_play(pop, sw, cdp, doc)
+                    wait(speaking, pop)
+                    wait(lambda: any("Locals spell" in h[1] for h in doc.evaluate("trace")), pop)
+                    doc.wait_for_timeout(300)
+                    snap = snapshot()
+                    print(" ", case, json.dumps({k: v for k, v in snap.items() if k != "spoken_all"},
+                                                ensure_ascii=False)[:700])
+                    heads = snap["span_heads"]
+                    checks = [
+                        ("page Play starts at the article start",
+                         snap["spoken"][0].startswith("Locals spell the warden's shortcut word")),
+                        ("the hidden sentence is never spoken",
+                         "gate ledger" not in snap["spoken_all"]),
+                        ("the hidden sentence never highlights",
+                         not any("gate ledger" in h[1] for h in doc.evaluate("trace"))),
+                        ("the glued word is read inside its own sentence",
+                         any("word abc, and it opens" in s for s in snap["spoken_all"].split(" | "))),
+                        ("the glued word highlights as one word on its own characters",
+                         any(h.split(":", 1)[1] == "abc" for h in heads)
+                         and not any(h.split(":", 1)[1] in ("a", "b", "c") for h in heads)),
+                    ]
                 for name, ok in checks:
                     print("  ", "PASS" if ok else "FAIL", case, "-", name)
                 return all(ok for _, ok in checks)
@@ -308,11 +333,15 @@ def main(cases):
 
     with tempfile.TemporaryDirectory() as www:
         pathlib.Path(www, "verse.html").write_text(HTML)
-        br_fixture = pathlib.Path(__file__).resolve().parent / "fixtures" / "br-hidden-highlight.html"
-        if br_fixture.exists():
-            pathlib.Path(www, "br-hidden.html").write_text(br_fixture.read_text())
-        elif "br_hidden" in cases:
-            raise SystemExit("scripts/fixtures/br-hidden-highlight.html is missing")
+        # Fixture pages served under short names (br-hidden.html, vis-ib.html).
+        fixtures_dir = pathlib.Path(__file__).resolve().parent / "fixtures"
+        for required, served_name in (("br-hidden-highlight.html", "br-hidden.html"),
+                                      ("vis-ib-hidden.html", "vis-ib.html")):
+            source = fixtures_dir / required
+            if source.exists():
+                pathlib.Path(www, served_name).write_text(source.read_text())
+            elif served_name.replace(".html", "") in {c.replace("_", "-") for c in cases}:
+                raise SystemExit("scripts/fixtures/" + required + " is missing")
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 8895), functools.partial(Quiet, directory=www))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         base = "http://127.0.0.1:" + str(httpd.server_port)

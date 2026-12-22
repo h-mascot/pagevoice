@@ -49,7 +49,11 @@ function paragraphRowCandidates() {
 function isRendered(el) {
   if (!el) return false;
   if (typeof el.checkVisibility === "function") {
-    try { return el.checkVisibility(); } catch (e) { /* fall through */ }
+    // Chrome answers true for a visibility:hidden element with no options
+    // (probe: diag-20261222/checkvisibility-probe.log); innerText leaves
+    // that text out, so ask explicitly (review round 2, F1). display:none
+    // and the hidden attribute are checked either way.
+    try { return el.checkVisibility({ visibilityProperty: true }); } catch (e) { /* fall through */ }
   }
   for (let n = el, i = 0; n && i < 50; i++, n = n.parentElement) {
     if (n.hidden === true ||
@@ -64,12 +68,19 @@ function isRendered(el) {
 }
 
 // Chrome resolves this from computed styles; hosts without getComputedStyle
-// (unit fixtures) fall back to the default block tags.
+// (unit fixtures) fall back to the default block tags. INLINE-LEVEL values
+// are never boundaries (review round 2, F3): innerText puts no line break
+// around inline-block / inline-flex / inline-grid / inline-table children,
+// and display:contents boxes contribute no box of their own.
+const INLINE_LEVEL_DISPLAYS = new Set([
+  "inline", "contents", "inline-block", "inline-flex", "inline-grid", "inline-table",
+]);
+
 function isBlockLevelDisplay(el) {
   try {
     const style = typeof window !== "undefined" && typeof window.getComputedStyle === "function"
       ? window.getComputedStyle(el) : null;
-    if (style && style.display) return style.display !== "inline" && style.display !== "contents";
+    if (style && style.display) return !INLINE_LEVEL_DISPLAYS.has(style.display);
   } catch (e) { /* fall through */ }
   return /^(P|DIV|LI|UL|OL|SECTION|ARTICLE|ASIDE|HEADER|FOOTER|NAV|H[1-6]|BLOCKQUOTE|TABLE|THEAD|TBODY|TR|TD|TH|PRE|DL|DT|DD|FIGURE|FIGCAPTION|HR|FORM|MAIN|FIELDSET|DETAILS|SUMMARY)$/.test(el.tagName || "");
 }
@@ -677,7 +688,7 @@ function collectHighlightNodes(elements) {
     if (!root) continue;
     let boundary = false;
     const visit = (el) => {
-      if (el.closest?.("__pagevoice_player__")) return;
+      if (el.closest?.("#__pagevoice_player__")) return;
       const tag = el.tagName;
       if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ||
           tag === "NOSCRIPT" || tag === "TEXTAREA") return;

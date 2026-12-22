@@ -77,19 +77,27 @@ regressions caught in the round's review and fixed in the same PR.
 - **A paragraph's read text is exactly its rendered text** (review round).
   The row text follows innerText's rules so ordinary pages read correctly:
   text hidden with `display:none` or `visibility:hidden` (on the element or
-  an ancestor) is never read, `<br>` reads as a line break, and a
-  block-level element inside a paragraph starts a line before and after
-  itself. A digit-to-letter junction across a text-node boundary is still
-  read with a space (the verse-number rule above; an opening quotation mark
-  counts as a word start, so `26"I baptize` is not glued). The highlight
-  walk applies the same rules — hidden text never highlights, and a sentence
-  after a `<br>` or block child is highlighted on its own words.
+  an ancestor) is never read — Chrome's `checkVisibility()` only notices
+  `visibility:hidden` when asked with `{ visibilityProperty: true }` — and
+  `<br>` reads as a line break. Only block-level element children start a
+  line before and after themselves; inline-level children (`inline`,
+  `contents`, `inline-block`, `inline-flex`, `inline-grid`, `inline-table`)
+  stay inside the line. A digit-to-letter junction across a text-node
+  boundary is still read with a space (the verse-number rule above; an
+  opening quotation mark counts as a word start, so `26"I baptize` is not
+  glued). The highlight walk applies the same rules — hidden text never
+  highlights, and a sentence after a `<br>` or block child is highlighted
+  on its own words. The collector also skips the in-page player's own text
+  by its id selector, and a `content-visibility:auto` section far below the
+  first screen keeps being read.
 - **A real-browser extraction rig guards the extractor** (review round).
   `scripts/pv-extract-fixture-rig.py` drives the packaged build in Chromium
-  against fixture pages in `scripts/fixtures/` through the real
-  `getArticleData` popup message and asserts the full extracted text; the
-  verse rig gains a highlight case for a paragraph with a `<br>` and a
-  hidden span.
+  against twelve fixture pages in `scripts/fixtures/` through the real
+  `getArticleData` popup message and asserts the full extracted text (the
+  `content-visibility:auto` page by its closing sentence and 29 blocks, the
+  verse page by three rule checks); the verse rig gains highlight cases for
+  a paragraph with a `<br>` and a hidden span, and for a paragraph with a
+  `visibility:hidden` span and an inline-block glued word.
 
 ### Not yet tested
 
