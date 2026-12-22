@@ -12,10 +12,14 @@ Cases
              is never spoken and never highlighted, highlighting follows
   rfh_verse  page Play, then Read-from-here on verse 2 -> reading replaces it
              at the selected verse and the highlight follows
+  br_hidden  ordinary page with a <br> inside a paragraph and a hidden span
+             (scripts/fixtures/br-hidden-highlight.html): the sentence after
+             the <br> highlights on its own words, the hidden sentence is
+             never spoken or highlighted
 
 Usage:
   PYTHONPATH= E=<evidence dir> W=<unpacked extension dir> \
-    python3 -u pv-verse-fixture-rig.py play rfh_verse
+    python3 -u scripts/pv-verse-fixture-rig.py play rfh_verse br_hidden
 Exit code 0 only when every check passes.
 """
 import functools
@@ -178,7 +182,7 @@ def main(cases):
                 pop = c.pages[0]
                 doc = c.new_page()
                 cdp = c.new_cdp_session(pop)
-                doc.goto(base + "/verse.html")
+                doc.goto(base + ("/br-hidden.html" if case == "br_hidden" else "/verse.html"))
                 sw = next((w for w in c.service_workers if w.url.endswith("/background.js")), None) or \
                     c.wait_for_event("serviceworker", predicate=lambda w: w.url.endswith("/background.js"))
                 expected_version = json.loads(pathlib.Path(root, "manifest.json").read_text())["version"]
@@ -276,6 +280,24 @@ def main(cases):
                         ("the copyright block is still never spoken",
                          "Bible Society" not in second["spoken_all"]),
                     ]
+                elif case == "br_hidden":
+                    popup_play(pop, sw, cdp, doc)
+                    wait(speaking, pop)
+                    wait(lambda: any("Opening hours" in h[1] for h in doc.evaluate("trace")), pop)
+                    doc.wait_for_timeout(300)
+                    snap = snapshot()
+                    print(" ", case, json.dumps({k: v for k, v in snap.items() if k != "spoken_all"},
+                                                ensure_ascii=False)[:700])
+                    checks = [
+                        ("page Play starts at the article start",
+                         snap["spoken"][0].startswith("The notice is posted on the gate")),
+                        ("the sentence after the <br> highlights on its own words",
+                         any(h[1].startswith("Opening hours are nine until five") for h in doc.evaluate("trace"))),
+                        ("the hidden sentence is never spoken",
+                         "nothing at all" not in snap["spoken_all"]),
+                        ("the hidden sentence never highlights",
+                         not any("nothing at all" in h[1] for h in doc.evaluate("trace"))),
+                    ]
                 else:
                     raise SystemExit("unknown case " + case)
                 for name, ok in checks:
@@ -286,6 +308,11 @@ def main(cases):
 
     with tempfile.TemporaryDirectory() as www:
         pathlib.Path(www, "verse.html").write_text(HTML)
+        br_fixture = pathlib.Path(__file__).resolve().parent / "fixtures" / "br-hidden-highlight.html"
+        if br_fixture.exists():
+            pathlib.Path(www, "br-hidden.html").write_text(br_fixture.read_text())
+        elif "br_hidden" in cases:
+            raise SystemExit("scripts/fixtures/br-hidden-highlight.html is missing")
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 8895), functools.partial(Quiet, directory=www))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         base = "http://127.0.0.1:" + str(httpd.server_port)

@@ -49,7 +49,8 @@ Chrome extension and its store zip are unchanged.
 
 ## v2.2.11 — unreleased
 
-One fix out of the owner's retest round on v2.2.10.
+One fix out of the owner's retest round on v2.2.10, plus three ordinary-page
+regressions caught in the round's review and fixed in the same PR.
 
 ### Fixed
 
@@ -64,13 +65,31 @@ One fix out of the owner's retest round on v2.2.10.
   elements whose content is inline text only: `p`, `div`, `blockquote`),
   with the same clutter and link-ratio ranking as before. The version
   copyright block is never read as the start of the article: containers whose
-  own name marks them as a copyright notice are clutter, and trailing
-  copyright/licence notice paragraphs are dropped while real content exists.
-  Verse numbers are separated from the verse text (the label span and the
-  content span sit next to each other with no whitespace, which glued into
-  "1In the beginning") and a bare chapter-number label is never read as a
-  sentence of its own. Nothing is keyed on the site's build-hash class
+  own name marks them as a copyright notice are clutter, and copyright and
+  licence notices are dropped as whole rows only in the leading and trailing
+  runs of the row list — a copyright phrase inside a content paragraph is
+  article text and is never dropped, and a page made only of notices still
+  reads them. Verse numbers are separated from the verse text (the label span
+  and the content span sit next to each other with no whitespace, which glued
+  into "1In the beginning") and a bare chapter-number label is never read as
+  a sentence of its own. Nothing is keyed on the site's build-hash class
   prefixes. News, blog, short and list pages keep their start points.
+- **A paragraph's read text is exactly its rendered text** (review round).
+  The row text follows innerText's rules so ordinary pages read correctly:
+  text hidden with `display:none` or `visibility:hidden` (on the element or
+  an ancestor) is never read, `<br>` reads as a line break, and a
+  block-level element inside a paragraph starts a line before and after
+  itself. A digit-to-letter junction across a text-node boundary is still
+  read with a space (the verse-number rule above; an opening quotation mark
+  counts as a word start, so `26"I baptize` is not glued). The highlight
+  walk applies the same rules — hidden text never highlights, and a sentence
+  after a `<br>` or block child is highlighted on its own words.
+- **A real-browser extraction rig guards the extractor** (review round).
+  `scripts/pv-extract-fixture-rig.py` drives the packaged build in Chromium
+  against fixture pages in `scripts/fixtures/` through the real
+  `getArticleData` popup message and asserts the full extracted text; the
+  verse rig gains a highlight case for a paragraph with a `<br>` and a
+  hidden span.
 
 ### Not yet tested
 

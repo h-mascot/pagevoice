@@ -36,32 +36,76 @@ function paragraphRowCandidates() {
   return rows;
 }
 
-// A row's read text, assembled from its text nodes with the SAME boundary
-// rule buildWalkMap applies (below), so speech and highlight alignment agree
-// exactly. Verse-style readers put the verse number in a sibling span right
-// before the text span with no whitespace between them — without this rule
-// the number glues onto the first word ("1In the beginning", issue #74).
-// A digit→letter junction across a text-node boundary becomes a space; text
-// inside one node is never touched. Falls back to innerText for hosts
-// without a normal childNodes tree.
+// A row's read text: exactly el.innerText after whitespace collapse, with
+// ONE intended difference — a digit→letter junction across a text-node
+// boundary becomes a space. Verse-style readers put the verse number in a
+// sibling span right before the text span with no whitespace between them;
+// without the junction rule the number glues onto the first word ("1In the
+// beginning", issue #74). Opening quotation marks count as word starts so a
+// verse beginning `26"I baptize` is not read glued either. The walk applies
+// innerText's rules so speech and highlight alignment agree exactly:
+// unrendered elements contribute nothing, <br> is a line break, and a
+// block-level element child starts a line before and after itself.
+function isRendered(el) {
+  if (!el) return false;
+  if (typeof el.checkVisibility === "function") {
+    try { return el.checkVisibility(); } catch (e) { /* fall through */ }
+  }
+  for (let n = el, i = 0; n && i < 50; i++, n = n.parentElement) {
+    if (n.hidden === true ||
+        (typeof n.getAttribute === "function" && n.getAttribute("hidden") !== null)) return false;
+    const style = typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+      ? window.getComputedStyle(n) : null;
+    if (style && (style.display === "none" || style.visibility === "hidden")) return false;
+    const inline = typeof n.getAttribute === "function" ? (n.getAttribute("style") || "") : "";
+    if (/display\s*:\s*none/i.test(inline) || /visibility\s*:\s*hidden/i.test(inline)) return false;
+  }
+  return true;
+}
+
+// Chrome resolves this from computed styles; hosts without getComputedStyle
+// (unit fixtures) fall back to the default block tags.
+function isBlockLevelDisplay(el) {
+  try {
+    const style = typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+      ? window.getComputedStyle(el) : null;
+    if (style && style.display) return style.display !== "inline" && style.display !== "contents";
+  } catch (e) { /* fall through */ }
+  return /^(P|DIV|LI|UL|OL|SECTION|ARTICLE|ASIDE|HEADER|FOOTER|NAV|H[1-6]|BLOCKQUOTE|TABLE|THEAD|TBODY|TR|TD|TH|PRE|DL|DT|DD|FIGURE|FIGCAPTION|HR|FORM|MAIN|FIELDSET|DETAILS|SUMMARY)$/.test(el.tagName || "");
+}
+
+// A digit→letter junction across a text-node boundary is a glued verse
+// number, never a word. An opening quotation mark starts a word too.
+const OPENS_LIKE_WORD = /[\p{L}\u201c\u2018"']/u;
+
 function rowText(el) {
+  if (!isRendered(el)) return "";
   let text = "";
+  const append = (value) => {
+    if (text && /\d/.test(text.slice(-1))) {
+      const first = (value.match(/\S/) || [""])[0];
+      if (OPENS_LIKE_WORD.test(first)) text += " ";
+    }
+    text += value;
+  };
   const visit = (node) => {
     for (const child of node.childNodes || node.children || []) {
       if (typeof child.nodeValue === "string") {
-        if (text && /\d/.test(text.slice(-1))) {
-          const first = (child.nodeValue.match(/\S/) || [""])[0];
-          if (/\p{L}/u.test(first)) text += " ";
-        }
-        text += child.nodeValue;
+        if (!isRendered(child.parentElement)) continue;
+        append(child.nodeValue);
+      } else if (child.tagName === "BR") {
+        text += "\n";
       } else if (child.childNodes || child.children) {
+        if (!isRendered(child)) continue;
+        if (isBlockLevelDisplay(child)) text += "\n";
         visit(child);
+        if (isBlockLevelDisplay(child)) text += "\n";
       }
     }
   };
   visit(el);
   if (!text) return (el.innerText || "").trim();
-  return text.replace(/\s+/g, " ").trim();
+  return text.replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").trim();
 }
 
 // Returns { text, title, elements }: `elements` are the DOM nodes the text
@@ -617,34 +661,44 @@ function nearestAlignedBefore(alignment, idx, maxBack) {
 }
 
 // Visible text nodes under the extraction roots, in document order.
+// Collected in document order with the same innerText rules rowText applies,
+// so the walk text equals the read text (issue #74 review): text inside
+// unrendered elements is skipped, and a <br> or a block-level element child
+// marks a boundary — the next text node carries __pvBoundary and buildWalkMap
+// emits the block separator for it.
 function collectHighlightNodes(elements) {
   const nodes = [];
   const seen = new Set();
 
+  const isBoundaryElement = (el) =>
+    el.tagName === "BR" || isBlockLevelDisplay(el);
+
   for (const root of elements) {
     if (!root) continue;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        const parent = node.parentElement;
-        if (!parent) return NodeFilter.FILTER_REJECT;
-        if (parent.closest("#__pagevoice_player__")) return NodeFilter.FILTER_REJECT;
-        const tag = parent.tagName;
-        if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ||
-            tag === "NOSCRIPT" || tag === "TEXTAREA") {
-          return NodeFilter.FILTER_REJECT;
+    let boundary = false;
+    const visit = (el) => {
+      if (el.closest?.("__pagevoice_player__")) return;
+      const tag = el.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ||
+          tag === "NOSCRIPT" || tag === "TEXTAREA") return;
+      for (const child of el.childNodes || el.children || []) {
+        if (typeof child.nodeValue === "string") {
+          if (!child.nodeValue || !child.nodeValue.trim()) continue;
+          if (!isRendered(child.parentElement)) continue;
+          if (!seen.has(child)) {
+            seen.add(child);
+            child.__pvBoundary = boundary;
+            nodes.push(child);
+          }
+          boundary = false;
+        } else if (child.childNodes || child.children) {
+          if (isBoundaryElement(child)) boundary = true;
+          visit(child);
+          if (isBoundaryElement(child)) boundary = true;
         }
-        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    });
-
-    let node;
-    while ((node = walker.nextNode())) {
-      if (!seen.has(node)) {
-        seen.add(node);
-        nodes.push(node);
       }
-    }
+    };
+    visit(root);
   }
 
   return nodes;
@@ -672,12 +726,18 @@ function buildWalkMap(nodes) {
     if (prevBlock && blockKey && blockKey !== prevBlock &&
         !/\s/.test(text.slice(-1))) {
       emit(" ", null, -1);
-    } else if (prevBlock && blockKey && blockKey === prevBlock &&
-        /\d/.test(text.slice(-1))) {
-      // Same rule as rowText(): a digit→letter junction across a text-node
-      // boundary is a glued verse number, never a word ("1In", issue #74).
-      const first = (node.nodeValue.match(/\S/) || [""])[0];
-      if (/\p{L}/u.test(first)) emit(" ", null, -1);
+    } else if (prevBlock && blockKey && blockKey === prevBlock) {
+      if (node.__pvBoundary && !/\s/.test(text.slice(-1))) {
+        // A <br> or a block-level child sat between the two nodes: the same
+        // separator as between blocks, matching rowText's line break (the
+        // alignment source collapses it to a space), issue #74 review.
+        emit(" ", null, -1);
+      } else if (/\d/.test(text.slice(-1))) {
+        // Same rule as rowText(): a digit→letter junction across a text-node
+        // boundary is a glued verse number, never a word ("1In", issue #74).
+        const first = (node.nodeValue.match(/\S/) || [""])[0];
+        if (OPENS_LIKE_WORD.test(first)) emit(" ", null, -1);
+      }
     }
     prevBlock = blockKey;
 
