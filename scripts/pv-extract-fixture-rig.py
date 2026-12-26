@@ -1,7 +1,7 @@
 """Real-browser extraction rig: drives a PACKAGED PageVoice build in Chromium
 against the local fixture pages in scripts/fixtures/ and asserts the FULL
 extracted article text through the real `getArticleData` popup message
-(12 pages: 9 with exact expected text, content-visibility-auto guarded by
+(17 pages: 15 with exact expected text, content-visibility-auto guarded by
 its closing sentence and block count, verse-inline by three rule checks).
 
 Technique (same as the review's pv-page-extract-saved.py): the unpacked
@@ -55,27 +55,6 @@ EXPECTED = {
         "house remembers who wrote it.",
     "hidden-inline":
         "Day tickets cost twelve pounds for adults.\n\nChildren under twelve come in free.",
-    "classless-divs":
-        "A quiet week on the canal\n\n"
-        "The lock keeper retired on Friday. Nobody applied for the job, so the lock is worked by "
-        "whoever arrives first. Regulars take turns with the windlass and keep a note of the water "
-        "level on the hut door.\n\n"
-        "Boats queue at noon while a holidaymaker learns the paddles. Everyone helps, and nobody "
-        "minds the wait. By evening the queue is gone and the hut door carries a new number.",
-    "div-no-punctuation":
-        "Tent, two sleeping mats and a tarpaulin for the porch\n\n"
-        "Stove, fuel, a lighter and one pan with a lid\n\n"
-        "Water for two days and a filter for the stream\n\n"
-        "Map, compass and a head torch with spare cells",
-    "nested-div-article":
-        "The harbour opens at six, and by half past the first boats are already back with the "
-        "night's catch. Gulls line the roof of the ice house, waiting for whatever falls from the "
-        "sorting tables.\n\n"
-        "Marta has worked the quay for eleven years. She can tell by the weight of a crate whether "
-        "the fish came from the northern banks or from the shallower water near the point.\n\n"
-        "Prices are set before the sun is fully up. A chalkboard by the scale carries the "
-        "morning's numbers, rewritten twice before eight.\n\n"
-        "By nine the stalls are quiet again, and the boats go out a second time.",
     "hidden-visibility":
         "Day tickets cost twelve pounds for adults.\n\n"
         "The winter timetable lists two sailings a day, and the office keeps notes in a drawer by the door.\n\n"
@@ -86,6 +65,10 @@ EXPECTED = {
         "Second paragraph: the ferry leaves at nine and returns before the afternoon tide uncovers the slipway.\n\n"
         "Third paragraph: tickets are sold at the kiosk beside the fish market until half past eight in the evening.",
 }
+
+
+for name, paragraphs in json.loads((fixtures / "article-rows.json").read_text()).items():
+    EXPECTED[name] = "\n\n".join(paragraphs)
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):

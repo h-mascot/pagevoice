@@ -47,6 +47,55 @@ pill shows the sentence with the current word highlighted; drag it anywhere
 menu to bring it back to bottom-centre. Both shortcuts can be rebound. The
 Chrome extension and its store zip are unchanged.
 
+## v2.2.12 — unreleased
+
+v2.2.11 fixed Bible.com (issue #74) but regressed ordinary pages (issue #77):
+on BBC News, NPR's text-only site, Wikipedia and MDN, Play started with short
+non-article label rows — image credits, breadcrumbs, hatnotes, infobox
+labels, maintenance boxes — where v2.2.10 had started at the article. This
+release restores the v2.2.10 start on those pages while keeping everything
+from #74/#76.
+
+### Fixed
+
+- **Label rows no longer beat the article** (issue #77). `div` rows whose
+  ancestors include a label container — `figure`/`figcaption`, table
+  `th`/`td` cells, `li`, `role="note"`, Wikipedia's `spoken-wikipedia` block,
+  and the BBC `ContributorDetails`/`MetadataSnippetWrapper`/`ButtonWrapper`
+  wrappers — are skipped before ranking. Nothing is keyed on build-hash
+  class prefixes; the accepted signals are tags, roles and the stable class
+  names listed above.
+- **Breadcrumb rows are dropped whatever their tag** (issue #77). A row that
+  contains at least one link and whose text outside the links is nothing but
+  whitespace and separator characters (`>` `›` `»` `/` `|` `•` `·` `—` `–`
+  `-`), with at least one separator present, is navigation, never prose, and
+  is dropped before ranking — NPR's text site carried it as a `p.slug-line`
+  ("NPR > Only on NPR"). The row builder now carries the text outside the
+  links so the rule can be applied in the ranking module. No length cutoff
+  is applied to short rows: one dropped a real two-word paragraph ("We
+  waited").
+- **The link-density filter measures collapsed whitespace** (issue #77).
+  Source indentation between two links made a breadcrumb row measure as
+  prose; the filter now compares the link character count against the
+  whitespace-collapsed row length while the spoken text keeps its line
+  breaks.
+- **HTML comments inside a paragraph are no longer spoken or highlighted.**
+  Both text walkers accepted any string-valued node, so editor comments
+  (`<!-- … -->`) inside a paragraph were read and highlighted; they now
+  accept only text nodes and element nodes.
+- **Mixed `p`/`div`/`blockquote` articles are read in full** (issue #77).
+  The v2.2.10 extractor kept only `<p>` rows, so an article that mixes
+  paragraphs, `div` rows and quotations lost everything but its `<p>` rows;
+  the ranked-row extractor keeps them all.
+
+### Not yet tested
+
+- The owner's retest on live pages is the final check and is pending; the
+  agent-side verification (unit suite, control gate, real-browser rigs,
+  three-build live sweep on BBC, Guardian, NPR text and main, Wikipedia,
+  MDN, paulgraham.com and gutenberg.org, and the saved Bible.com page) is
+  recorded in the PR.
+
 ## v2.2.11 — unreleased
 
 One fix out of the owner's retest round on v2.2.10, plus three ordinary-page
